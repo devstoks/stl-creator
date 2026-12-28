@@ -12,9 +12,9 @@ Como gerar esses zips (inclusive o do Windows a partir do seu Mac): **`docs/EMPA
 ## Como usar a partir do código (desenvolvimento, macOS)
 1. **Duplo clique em `start_mac.command`.** Na primeira vez ele instala as dependências (precisa de internet só nessa etapa; leva alguns minutos). Se o macOS reclamar de segurança: botão direito → Abrir.
 2. O navegador abre em `http://127.0.0.1:8765`. Arraste uma imagem (PNG/JPG) ou SVG para a janela.
-3. **Revise os contornos** (passo 3): clique no desenho para marcar cada contorno como **Externo** (forma do cortador), **Detalhe** (relevo do carimbo) ou **Ignorar**.
-4. Escolha o tipo (cortador, marcador ou conjunto), a largura final do desenho e o perfil de fabricação. Clique em **Gerar modelo 3D**.
-5. Gire o modelo na aba **Prévia 3D**, confira o painel de validação e **exporte** (STL + SVG + perfil + original).
+3. **Passo 2 · Peças:** clique no desenho (ou num cartão da lista) para escolher a **Forma** do cortador. Dá para marcar o que deve ficar de fora (**Ignorar**).
+4. **Passo 3 · Produto:** escolha cortador, cortador + carimbo ou marcador e a largura do desenho. No conjunto, o carimbo sai como **base lisa** (só a placa reta, sem paredes nem relevo) ou, se preferir, **com relevo automático**. Clique em **Gerar modelo 3D**.
+5. **Passo 4 · Resultado:** gire o modelo, confira a validação e use os botões **Baixar** (cortador, carimbo, os dois juntos) ou salve numa pasta.
 6. Para encerrar: feche a janela do Terminal ou use `stop_mac.command`.
 
 Requisitos (modo desenvolvimento): Python 3.10 ou mais novo. No Windows, o equivalente é `start_windows.bat`; o usuário final usa o executável.
@@ -27,7 +27,7 @@ Tudo roda no seu computador. O servidor escuta só em `127.0.0.1`, o CORS aceita
 ## Como o modelo é construído
 Ver `docs/00-analise-stl-referencia.md` (medições) e `docs/PERFIS_E_PARAMETROS.md` (cada parâmetro, em português).
 Resumo: parede de 0,8 mm que abre 5° para baixo, folga de 0,1 mm no topo entre desenho e parede, aba de base de 1,5 mm,
-carimbo com base de 1,5 mm + relevo de 3 mm. Esses números vêm dos seus STL e ficam no **perfil**, não no código.
+carimbo com base de 1,5 mm (+ relevo de 3 mm quando o relevo automático/manual é usado; o carimbo liso é só a base). Esses números vêm dos seus STL e ficam no **perfil**, não no código.
 
 ## Desenvolvimento
 ```bash

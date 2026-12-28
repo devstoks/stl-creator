@@ -10,11 +10,14 @@ from fastapi.responses import FileResponse
 
 from ..core import config
 from ..models.perfil import PARAMETROS_META, PerfilFabricacao
-from ..models.schemas import (ExportarRequisicao, GerarRequisicao, SalvarProjetoRequisicao, VetorizarRequisicao)
+from ..models.schemas import (ExportarRequisicao, GerarRequisicao, RelevoPreviaRequisicao, SalvarProjetoRequisicao,
+                              VetorizarRequisicao)
 from ..services.mesh_generation.geracao import ErroGeracao, gerar
 from ..services.profiles import repositorio as perfis
 from ..services.projects import repositorio as projetos
+from ..services.geometry_2d import formas as f2d
 from ..services.vectorization import contornos as vet
+from ..services.vectorization import relevo as rel_auto
 
 log = logging.getLogger("b3d")
 router = APIRouter(prefix="/api")
@@ -94,7 +97,7 @@ async def importar(arquivo: UploadFile = File(...)):
         else:
             r = vet.vetorizar_raster(dados, vet.ParamsVetorizacao())
         pid = projetos.criar(arquivo.filename, dados)
-        r["papeis"] = vet.papeis_padrao(r["contornos"])
+        r["papeis"] = vet.papeis_padrao(r["contornos"], r.get("largura", 0), r.get("altura", 0))
         r["tipo_arquivo"] = "svg" if ext in config.EXTENSOES_SVG else "raster"
         projetos.guardar(pid, "vetor.json", r)
         return {"projeto_id": pid, **r}
@@ -117,10 +120,39 @@ def revetorizar(pid: str, req: VetorizarRequisicao):
         if orig.suffix.lower() == ".svg":
             raise ValueError("SVG já é vetorial: não precisa vetorizar de novo.")
         r = vet.vetorizar_raster(orig.read_bytes(), req.params)
-        r["papeis"] = vet.papeis_padrao(r["contornos"])
+        r["papeis"] = vet.papeis_padrao(r["contornos"], r.get("largura", 0), r.get("altura", 0))
         r["tipo_arquivo"] = "raster"
         projetos.guardar(pid, "vetor.json", r)
         return r
+    except Exception as e:
+        _erro(e)
+
+
+# ---------------- Relevo automático ----------------
+def _calcular_relevo_auto(pid: str, contornos, papeis, largura_mm: float, params, perfil):
+    """Relevo automático a partir da imagem original. Vazio para SVG (não há imagem para ler)."""
+    orig = projetos.original(pid)
+    if orig.suffix.lower() == ".svg":
+        raise ValueError("O relevo automático precisa de uma imagem (PNG/JPG). Em SVG, marque os relevos à mão.")
+    polys = {c["id"]: f2d.poligono_de_pontos(c["pontos"]) for c in contornos}
+    externos = [polys[i] for i, pp in papeis.items() if pp == "externo" and i in polys and not polys[i].is_empty]
+    if not externos:
+        raise ValueError("Escolha uma peça como Forma do cortador para calcular o relevo.")
+    forma = f2d.uniao_externa(externos)
+    x0, _, x1, _ = forma.bounds
+    if x1 - x0 <= 0:
+        raise ValueError("A forma escolhida tem largura zero.")
+    return rel_auto.calcular_relevo(orig.read_bytes(), forma, (x1 - x0) / largura_mm, params,
+                                    perfil.espessura_minima_linha_mm, perfil.distancia_minima_elementos_mm)
+
+
+@router.post("/projects/{pid}/relief")
+def previa_relevo(pid: str, req: RelevoPreviaRequisicao):
+    try:
+        vetor = projetos.ler(pid, "vetor.json")
+        r = _calcular_relevo_auto(pid, vetor["contornos"], req.papeis, req.largura_mm, req.params, req.perfil)
+        return {"poligonos": rel_auto.para_json(r["geometria"]), "n_pecas": r["n_pecas"],
+                "area_mm2": round(r["area_mm2"], 1)}
     except Exception as e:
         _erro(e)
 
@@ -132,8 +164,21 @@ def gerar_modelo(pid: str, req: GerarRequisicao):
         pasta = projetos.pasta(pid)
         vetor = projetos.ler(pid, "vetor.json")
         t0 = time.time()
+        extra, info_relevo = None, None
+        if req.tipo == "conjunto" and req.relevo_auto.ativo and not req.carimbo_liso:
+            ra = _calcular_relevo_auto(pid, vetor["contornos"], req.papeis, req.largura_mm, req.relevo_auto, req.perfil)
+            extra, info_relevo = ra["geometria"], {"n_pecas": ra["n_pecas"], "area_mm2": round(ra["area_mm2"], 1)}
         r = gerar(pasta, vetor["contornos"], req.papeis, req.tipo, req.perfil, req.largura_mm,
-                  req.altura_mm, req.manter_proporcao)
+                  req.altura_mm, req.manter_proporcao, relevo_extra_px=extra, carimbo_liso=req.carimbo_liso)
+        if req.tipo == "conjunto" and req.carimbo_liso:
+            r["carimbo_liso"] = True
+        if info_relevo is not None:
+            r["relevo_auto"] = info_relevo
+            if info_relevo["n_pecas"] == 0 and not any(v == "detalhe" for v in req.papeis.values()):
+                r["avisos"].append("Não encontrei detalhes para levantar no carimbo: ele ficou liso. "
+                                   "Aumente a 'quantidade de detalhes' ou marque relevos à mão.")
+                if r["status"] == "APROVADO":
+                    r["status"] = "ATENCAO"
         r["tempo_s"] = round(time.time() - t0, 2)
         (pasta / "perfil.json").write_text(json.dumps(req.perfil.model_dump(), indent=2, ensure_ascii=False), "utf-8")
         projetos.guardar(pid, "projeto.json", {"versao_formato": config.VERSAO_PROJETO, "requisicao": req.model_dump(),

@@ -1,6 +1,7 @@
-# Gera o executável para Windows e Mac em máquinas de verdade do GitHub, roda os testes e o teste de fumaça
+# Gera o executável do Windows em uma máquina Windows de verdade do GitHub, roda os testes e o teste de fumaça
 # do executável empacotado. O .zip pronto para distribuir sai em "Artifacts" da execução.
-name: Build e testes (Windows + Mac)
+# O build do Mac é OPCIONAL (você já desenvolve num Mac): marque "incluir_mac" ao rodar manualmente.
+name: Build e testes (Windows + Mac opcional)
 
 on:
   push:
@@ -8,20 +9,15 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      incluir_mac:
+        description: "Também gerar o executável do macOS (pode não estar disponível na sua conta)"
+        type: boolean
+        default: false
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            nome: windows
-            exe: dist_exe\Biscuit3DStudio\Biscuit3DStudio.exe
-          - os: macos-14   # Apple Silicon
-            nome: macos
-            exe: dist_exe/Biscuit3DStudio/Biscuit3DStudio
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,9 +37,34 @@ jobs:
       - name: Gerar executável
         run: python scripts/build_exe.py
       - name: Teste de fumaça do executável
-        run: python scripts/smoke_test.py "${{ matrix.exe }}"
+        run: python scripts/smoke_test.py "dist_exe\Biscuit3DStudio\Biscuit3DStudio.exe"
       - uses: actions/upload-artifact@v4
         with:
-          name: Biscuit3DStudio-${{ matrix.nome }}
-          path: dist_exe/Biscuit3DStudio-${{ matrix.nome }}.zip
+          name: Biscuit3DStudio-windows
+          path: dist_exe/Biscuit3DStudio-windows.zip
+          if-no-files-found: error
+
+  macos:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.incluir_mac }}
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: python -m pip install -r backend/requirements.txt -r backend/requirements-dev.txt pyinstaller
+      - working-directory: frontend
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - working-directory: backend
+        run: python -m pytest -q tests
+      - run: python scripts/build_exe.py
+      - run: python scripts/smoke_test.py "dist_exe/Biscuit3DStudio/Biscuit3DStudio"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Biscuit3DStudio-macos
+          path: dist_exe/Biscuit3DStudio-macos.zip
           if-no-files-found: error

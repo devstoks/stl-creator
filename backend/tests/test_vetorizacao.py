@@ -34,3 +34,14 @@ def test_svg_importado_sem_revetorizar():
     r = v.vetorizar_svg(svg)
     assert r["modo_usado"] == "svg" and len(r["contornos"]) == 2
     assert r["contornos"][1]["pai"] == 0
+
+
+def test_papeis_padrao_ignora_fundo_de_cartela():
+    """Em cartelas, o retângulo do fundo cobre a imagem toda: não vem escolhido, a pessoa clica na figura."""
+    fundo = {"id": 0, "area": 1000.0 * 600.0, "bbox": [0, 0, 1000, 600], "pai": None}
+    figuras = [{"id": i, "area": 20000.0, "bbox": [50 * i, 50, 150, 150], "pai": 0} for i in (1, 2, 3)]
+    pad = v.papeis_padrao([fundo] + figuras, 1000, 600)
+    assert set(pad.values()) == {"ignorar"}
+    # figura única (não cobre a imagem toda): continua sugerindo a forma
+    so = {"id": 0, "area": 20000.0, "bbox": [100, 100, 200, 200], "pai": None}
+    assert v.papeis_padrao([so], 1000, 600)[0] == "externo"

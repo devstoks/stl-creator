@@ -190,10 +190,22 @@ def vetorizar_svg(dados: bytes, area_minima: float = 4.0) -> Dict:
     return {"largura": W, "altura": H, "modo_usado": "svg", "contornos": out}
 
 
-def papeis_padrao(contornos: List[Dict]) -> Dict[int, str]:
-    """Sugestão inicial: maior contorno sem pai = externo; o resto fica ignorado até o usuário escolher."""
+def papeis_padrao(contornos: List[Dict], largura: float = 0, altura: float = 0) -> Dict[int, str]:
+    """Sugestão inicial: maior contorno sem pai = externo; o resto fica ignorado até o usuário escolher.
+
+    Exceção: numa cartela (várias figuras sobre um fundo escuro), o maior contorno é o retângulo do fundo,
+    que cobre a imagem inteira. Ele não é uma peça de verdade, então nada vem escolhido e a pessoa clica na figura.
+    """
     papeis = {c["id"]: "ignorar" for c in contornos}
     raizes = [c for c in contornos if c["pai"] is None]
-    if raizes:
-        papeis[max(raizes, key=lambda c: c["area"])["id"]] = "externo"
+    if not raizes:
+        return papeis
+    raiz = max(raizes, key=lambda c: c["area"])
+    if largura > 0 and altura > 0:
+        x, y, w, h = raiz["bbox"]
+        cobre_tudo = w >= 0.97 * largura and h >= 0.97 * altura and raiz["area"] >= 0.97 * largura * altura
+        filhos = [c for c in contornos if c["pai"] == raiz["id"]]
+        if cobre_tudo and len(filhos) >= 2:
+            return papeis
+    papeis[raiz["id"]] = "externo"
     return papeis

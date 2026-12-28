@@ -4,6 +4,7 @@ from typing import Dict, List, Literal
 
 from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
+from shapely.ops import unary_union
 
 from ...models.perfil import PerfilFabricacao
 from ..geometry_2d import formas as f2d
@@ -37,7 +38,9 @@ def _svg(geoms: List[BaseGeometry]) -> str:
 
 def gerar(pasta: Path, contornos: List[Dict], papeis: Dict[int, str], tipo: Tipo,
           perfil: PerfilFabricacao, largura_mm: float, altura_mm: float = None,
-          manter_proporcao: bool = True) -> Dict:
+          manter_proporcao: bool = True, relevo_extra_px: BaseGeometry = None, carimbo_liso: bool = False) -> Dict:
+    """`relevo_extra_px`: relevo automático (px da imagem) somado ao relevo marcado à mão. Só vale no conjunto.
+    `carimbo_liso`: no conjunto, o carimbo sai só como base reta e lisa (nenhum relevo, nem manual nem automático)."""
     polys = {c["id"]: f2d.poligono_de_pontos(c["pontos"]) for c in contornos}
     sel = lambda papel: [polys[i] for i, pp in papeis.items() if pp == papel and i in polys and not polys[i].is_empty]
     externos, detalhes = sel("externo"), sel("detalhe")
@@ -65,6 +68,10 @@ def gerar(pasta: Path, contornos: List[Dict], papeis: Dict[int, str], tipo: Tipo
             raise ErroGeracao("Marque um contorno como 'externo': é ele que define o formato do cortador.")
         d_px = f2d.uniao_externa(externos)
         rel_px = f2d.xor_par_impar(detalhes) if detalhes else Polygon()
+        if tipo == "conjunto" and carimbo_liso:
+            rel_px = Polygon()
+        elif tipo == "conjunto" and relevo_extra_px is not None and not relevo_extra_px.is_empty:
+            rel_px = unary_union([rel_px, relevo_extra_px]) if not rel_px.is_empty else relevo_extra_px
         desenho, (rel,), _ = f2d.normalizar_para_mm(d_px, [rel_px], largura_mm, altura_mm, manter_proporcao)
         if perfil.simplificacao_contorno_mm > 0:
             desenho = desenho.simplify(perfil.simplificacao_contorno_mm)
