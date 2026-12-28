@@ -13,7 +13,8 @@
 - Executável empacotado (PyInstaller) com teste de fumaça (inicia, importa, gera e confere o STL).
 - **Carimbo liso (padrão do conjunto):** a pedido da cliente, "Cortador + carimbo" gera o carimbo como só a base reta e lisa (placa de 1,5 mm no formato do desenho, sem paredes e sem relevo). O relevo automático continua disponível como opção ("Com relevo automático"). O backend tem a opção `carimbo_liso`, que ignora todo relevo (manual e automático).
 - **Interface refeita (v0.5):** tema escuro (padrão) e claro, barra lateral com etapas e projetos, palco grande, painel de controles à direita com botões grandes e textos de 15–16 px. Na etapa 2 as peças aparecem como cartões clicáveis. Em cartelas, o retângulo do fundo não vem mais escolhido sozinho.
-- 24 testes automatizados, inclusive comparação com o Cortador.stl real (dimensões ±0,3 mm, volume ±3%).
+- **Exportar STEP para o Fusion 360:** no passo 4, "Vai editar no Fusion 360?" baixa o carimbo (e, se quiser, o cortador) em `.step`. O Fusion abre como corpo sólido de faces planas (validado com OpenCASCADE: sólido válido, mesmo volume do STL). O STEP é gerado na hora do clique e refeito se o modelo mudar. O do cortador é pesado (~30 mil faces, dezenas de MB) porque a parede inclinada é feita em degraus.
+- 26 testes automatizados, inclusive comparação com o Cortador.stl real (dimensões ±0,3 mm, volume ±3%).
 
 ## Parcial
 - Reprodução do padrão: bate com o carrinho de referência (35,8 × 33,2 mm vs 35,85 × 33,25; volume +1,2%). A aba tem leve chanfro nos modelos reais que ainda não foi modelado (±0,1 mm).

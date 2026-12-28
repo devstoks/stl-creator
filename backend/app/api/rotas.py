@@ -196,6 +196,16 @@ def baixar_arquivo(pid: str, nome: str):
         _erro(e)
 
 
+@router.get("/projects/{pid}/step/{nome}")
+def baixar_step(pid: str, nome: str):
+    """Converte o STL indicado (ex.: carimbo.stl) em STEP, para abrir como corpo sólido no Fusion 360."""
+    try:
+        f = projetos.arquivo_step(pid, nome)
+        return FileResponse(f, filename=f.name, media_type="application/step")
+    except Exception as e:
+        _erro(e)
+
+
 @router.get("/projects")
 def listar_projetos():
     return {"projetos": projetos.listar()}

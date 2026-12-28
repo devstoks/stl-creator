@@ -251,3 +251,6 @@ fieldset { border: 1px solid var(--line); border-radius: 14px; margin: 12px 0; }
 }
 @media (max-height: 800px) { .rotulo { padding-top: 4px; } .marca { padding-bottom: 0; } .lateral { gap: 6px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation-duration: .01ms !important; } }
+
+/* botões STEP (Fusion 360) */
+.botoes-step { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; } .botoes-step a { justify-content: flex-start; }

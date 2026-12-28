@@ -66,6 +66,23 @@ def arquivo(pid: str, nome: str) -> Path:
     return f
 
 
+def arquivo_step(pid: str, nome_stl: str) -> Path:
+    """Versão STEP (para o Fusion 360) de um STL do projeto. Gera na primeira vez e reaproveita enquanto o STL
+    não mudar (se o modelo for gerado de novo, o STEP é refeito)."""
+    import trimesh
+    from ..mesh_generation.step import malha_para_step
+
+    if not nome_stl.endswith(".stl"):
+        raise ValueError("Só dá para converter arquivos .stl.")
+    stl = arquivo(pid, nome_stl)
+    destino = stl.with_suffix(".step")
+    if not destino.exists() or destino.stat().st_mtime < stl.stat().st_mtime:
+        tmp = destino.with_suffix(".step.tmp")
+        malha_para_step(trimesh.load(str(stl), file_type="stl", force="mesh"), tmp, stl.stem)
+        tmp.replace(destino)
+    return destino
+
+
 def listar() -> List[Dict]:
     out = []
     for p in sorted(config.PASTA_PROJETOS.iterdir(), reverse=True):
@@ -88,7 +105,15 @@ def exportar(pid: str, destino: Path, nome_base: str) -> List[str]:
         pasta_final = destino / f"{_seguro(nome_base)}-{n}"
     pasta_final.mkdir()
     copiados = []
-    for nome in ("modelo.stl", "cortador.stl", "carimbo.stl", "vetor.svg", "perfil.json", "projeto.json", "preview.png"):
+    # o carimbo sempre vai também em STEP (para editar no Fusion 360)
+    if (p / "carimbo.stl").exists():
+        arquivo_step(pid, "carimbo.stl")
+    for nome in ("modelo.stl", "cortador.stl", "carimbo.stl", "modelo.step", "cortador.step", "carimbo.step",
+                 "vetor.svg", "perfil.json", "projeto.json", "preview.png"):
+        stl_irmao = p / nome.replace(".step", ".stl")
+        if nome.endswith(".step") and (not stl_irmao.exists() or (p / nome).exists()
+                                       and (p / nome).stat().st_mtime < stl_irmao.stat().st_mtime):
+            continue  # STEP antigo, de um modelo que já foi refeito
         if (p / nome).exists():
             shutil.copy2(p / nome, pasta_final / nome)
             copiados.append(nome)

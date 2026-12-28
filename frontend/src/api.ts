@@ -42,4 +42,6 @@ export const api = {
     chamar<{ pasta: string; arquivos: string[] }>(`/api/projects/${id}/export`, json({ pasta_destino })),
   urlOriginal: (id: string) => `/api/projects/${id}/original`,
   urlArquivo: (id: string, nome: string, v = 0) => `/api/projects/${id}/files/${nome}?v=${v}`,
+  /** STEP (sólido) para editar no Fusion 360; `nome` é o .stl de origem */
+  urlStep: (id: string, nome: string, v = 0) => `/api/projects/${id}/step/${nome}?v=${v}`,
 };

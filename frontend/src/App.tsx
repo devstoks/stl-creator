@@ -650,13 +650,33 @@ export default function App() {
             <>
               <Validacao r={resultado} />
 
+              <div className="bloco fusion">
+                <h3 className="sub">Vai editar no Fusion 360?</h3>
+                <p className="dica">Baixe em <b>STEP</b>: o Fusion abre como corpo sólido. Dá para criar um esboço na face de cima e desenhar as marcações por cima.</p>
+                <div className="botoes-step">
+                  {[...resultado.arquivos].filter((a) => a.nome !== "modelo.stl" || resultado.arquivos.length === 1)
+                    .sort((a, b) => Number(a.nome === "cortador.stl") - Number(b.nome === "cortador.stl"))
+                    .map((a) => {
+                      const pesado = a.nome === "cortador.stl" || (a.nome === "modelo.stl" && tipo === "cortador");
+                      return (
+                        <a key={a.nome} className={`${pesado ? "btn-baixar-sec" : "btn-baixar"} ${bloqueado ? "off" : ""}`}
+                           href={bloqueado ? undefined : api.urlStep(projeto.id, a.nome, versao)} download={a.nome.replace(".stl", ".step")}
+                           title={pesado ? "Arquivo grande: pode demorar alguns segundos para baixar e para abrir no Fusion" : undefined}>
+                          <Icone nome="baixar" tam={20} /> Baixar {nomeAmigavel(a.nome).toLowerCase()} <small>.step{pesado ? " · pesado" : ""}</small>
+                        </a>
+                      );
+                    })}
+                </div>
+                <p className="dica">No Fusion: <b>Arquivo › Abrir › Abrir do meu computador</b> e escolha o arquivo .step.</p>
+              </div>
+
               <div className="bloco">
                 <h3 className="sub">Quer salvar em uma pasta?</h3>
-                <p className="dica">Os botões <b>Baixar</b> ficam embaixo do modelo 3D. Se preferir, o programa salva tudo (STL, desenho e medidas) numa pasta do computador.</p>
+                <p className="dica">Os botões <b>Baixar</b> ficam embaixo do modelo 3D. Se preferir, o programa salva tudo (STL, STEP do carimbo, desenho e medidas) numa pasta do computador.</p>
                 <details className="avancado leve">
                   <summary><Icone nome="pasta" tam={18} /> Salvar numa pasta do computador</summary>
                   <input placeholder="Pasta de destino (vazio = pasta Biscuit3D/exports)" value={pastaExport} onChange={(e) => setPastaExport(e.target.value)} />
-                  <button className="principal" onClick={exportar} disabled={bloqueado || !!ocupado}>Salvar STL, desenho e medidas</button>
+                  <button className="principal" onClick={exportar} disabled={bloqueado || !!ocupado}>Salvar STL, STEP, desenho e medidas</button>
                   {exportMsg && <p className="ok">{exportMsg}</p>}
                   <p className="dica">Nunca sobrescreve: se o nome já existir, cria “-2”, “-3”…</p>
                 </details>
@@ -665,7 +685,7 @@ export default function App() {
               <div className="bloco proximos">
                 <h3 className="sub">E agora?</h3>
                 <ol>
-                  <li>Abra o arquivo .stl no seu fatiador (por exemplo, o Bambu Studio).</li>
+                  <li>Para imprimir, abra o arquivo .stl no seu fatiador (por exemplo, o Bambu Studio). Para editar, use o .step no Fusion 360.</li>
                   <li>Faça um <b>teste de impressão</b> antes de produzir em quantidade.</li>
                   <li>Algo não ficou bom? Volte e ajuste. O modelo anterior continua salvo.</li>
                 </ol>
