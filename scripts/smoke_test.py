@@ -26,9 +26,36 @@ def req(url, dados=None, metodo=None, cabecalhos=None):
         return resp.read()
 
 
+def _logs(pasta: str) -> str:
+    texto = ""
+    for nome in ("programa.log", "servidor.log"):
+        try:
+            with open(os.path.join(pasta, "logs", nome), encoding="utf-8") as f:
+                texto += f"\n--- {nome} ---\n" + f.read()[-3000:]
+        except OSError:
+            pass
+    return texto
+
+
+def testar_janela(exe: str) -> None:
+    """Abre o programa com a janela de verdade e confere que a tela carregou (ele fecha sozinho)."""
+    pasta = tempfile.mkdtemp(prefix="b3d-janela-")
+    env = {**os.environ, "B3D_DATA_DIR": pasta, "B3D_PORT": str(PORTA + 1), "B3D_TESTE_JANELA": "1",
+           "B3D_SEM_ATUALIZACAO": "1", "BROWSER": "true"}
+    proc = subprocess.Popen([exe], env=env)
+    try:
+        proc.wait(90)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    if not os.path.exists(os.path.join(pasta, "janela_ok.txt")):
+        raise SystemExit("A janela própria não carregou a interface." + _logs(pasta))
+    print("JANELA PROPRIA: APROVADA")
+
+
 def main(exe: str) -> None:
     pasta = tempfile.mkdtemp(prefix="b3d-smoke-")
-    env = {**os.environ, "B3D_DATA_DIR": pasta, "B3D_PORT": str(PORTA), "BROWSER": "true"}
+    env = {**os.environ, "B3D_DATA_DIR": pasta, "B3D_PORT": str(PORTA), "BROWSER": "true",
+           "B3D_SEM_JANELA": "1", "B3D_SEM_ATUALIZACAO": "1"}
     proc = subprocess.Popen([exe], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     try:
         for _ in range(120):
@@ -37,7 +64,7 @@ def main(exe: str) -> None:
                     break
             except Exception:
                 if proc.poll() is not None:
-                    raise SystemExit("O executável fechou sozinho:\n" + (proc.stdout.read() or ""))
+                    raise SystemExit("O executável fechou sozinho:\n" + (proc.stdout.read() or "") + _logs(pasta))
                 time.sleep(0.5)
         else:
             raise SystemExit("O servidor não respondeu a tempo.")
@@ -76,4 +103,7 @@ def main(exe: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if len(sys.argv) > 2 and sys.argv[2] == "--janela":
+        testar_janela(sys.argv[1])
+    else:
+        main(sys.argv[1])

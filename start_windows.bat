@@ -19,6 +19,7 @@ if not exist frontend\dist\index.html (
   echo A interface (frontend\dist) nao foi encontrada. Rode "npm run build" na pasta frontend ou use o executavel pronto.
   pause & exit /b 1
 )
+.venv\Scripts\python -c "import webview" 2>nul || .venv\Scripts\pip install -r backend\requirements.txt
 cd backend
 ..\.venv\Scripts\python run_app.py
 pause

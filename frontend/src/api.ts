@@ -1,4 +1,4 @@
-import type { ParamMeta, ParamsRelevo, ParamsVetorizacao, Perfil, PreviaRelevo, Resultado, Vetor } from "./types";
+import type { EstadoAtualizacao, InfoAtualizacao, ParamMeta, ParamsRelevo, ParamsVetorizacao, Perfil, PreviaRelevo, Resultado, Vetor } from "./types";
 
 async function chamar<T>(url: string, init?: RequestInit): Promise<T> {
   let r: Response;
@@ -18,8 +18,15 @@ const json = (corpo: unknown): RequestInit => ({
   method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo),
 });
 
+export interface Preferencias { tema: "claro" | "escuro" | null; tutorial_visto: boolean; }
+
 export const api = {
-  saude: () => chamar<{ ok: boolean; pasta_dados: string; dependencias: Record<string, string> }>("/api/health"),
+  preferencias: () => chamar<Preferencias>("/api/preferences"),
+  guardarPreferencias: (p: Partial<Preferencias>) => chamar<Preferencias>("/api/preferences", { ...json(p), method: "PUT" }),
+  saude: () => chamar<{ ok: boolean; versao: string; pasta_dados: string; dependencias: Record<string, string> }>("/api/health"),
+  verificarAtualizacao: () => chamar<InfoAtualizacao>("/api/update/check"),
+  aplicarAtualizacao: () => chamar<EstadoAtualizacao>("/api/update/apply", { method: "POST" }),
+  estadoAtualizacao: () => chamar<EstadoAtualizacao>("/api/update/status"),
   perfis: () => chamar<{ perfis: { id: string; nome: string; protegido: boolean }[]; parametros: ParamMeta[] }>("/api/profiles"),
   perfil: (id: string) => chamar<Perfil>(`/api/profiles/${id}`),
   criarPerfil: (p: Perfil) => chamar<{ id: string }>("/api/profiles", json(p)),
@@ -44,4 +51,5 @@ export const api = {
   urlArquivo: (id: string, nome: string, v = 0) => `/api/projects/${id}/files/${nome}?v=${v}`,
   /** STEP (sólido) para editar no Fusion 360; `nome` é o .stl de origem */
   urlStep: (id: string, nome: string, v = 0) => `/api/projects/${id}/step/${nome}?v=${v}`,
+  urlPacote: (id: string, v = 0) => `/api/projects/${id}/pacote?v=${v}`,
 };

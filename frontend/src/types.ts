@@ -42,6 +42,9 @@ export interface Resultado {
   desenho_mm?: number[];
   relevo_auto?: { n_pecas: number; area_mm2: number };
   carimbo_liso?: boolean;
+  notas?: string[];
+  imagem_canvas?: string | null;
+  desenho_fusion?: string;
   arquivos: { nome: string; validacao: Validacao }[];
 }
 
@@ -54,3 +57,8 @@ export interface ParamsRelevo {
 }
 export interface PoligonoRelevo { pontos: [number, number][]; buracos: [number, number][][]; }
 export interface PreviaRelevo { poligonos: PoligonoRelevo[]; n_pecas: number; area_mm2: number; }
+
+export interface InfoAtualizacao {
+  atual: string; empacotado: boolean; disponivel: boolean; nova?: string; notas?: string; motivo?: string | null;
+}
+export interface EstadoAtualizacao { fase: "parado" | "baixando" | "instalando" | "reiniciando" | "erro"; progresso: number; mensagem: string; erro: string; }

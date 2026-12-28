@@ -1,34 +1,38 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import EditorContornos, { COR_PAPEL, NOME_PAPEL } from "./components/EditorContornos";
-import { Icone, IlustracaoProduto, Logo } from "./components/Icones";
+import Dialogo, { type Pergunta } from "./components/Dialogo";
+import { Icone, IlustracaoProduto, Logo, type NomeIcone } from "./components/Icones";
 import Miniatura from "./components/Miniatura";
 import PainelPerfil from "./components/PainelPerfil";
+import { CartaoProjeto, Configuracoes, Palavras, Projetos } from "./components/Paginas";
 import Passos from "./components/Passos";
+import TemaInicial, { type Tema } from "./components/TemaInicial";
 import Tutorial from "./components/Tutorial";
 import Validacao from "./components/Validacao";
 import Visualizador3D from "./components/Visualizador3D";
-import type { Papel, ParamMeta, ParamsRelevo, ParamsVetorizacao, Perfil, PreviaRelevo, Resultado, Tipo, Vetor } from "./types";
+import type { EstadoAtualizacao, InfoAtualizacao, Papel, ParamMeta, ParamsRelevo, ParamsVetorizacao, Perfil, PreviaRelevo, Resultado, Tipo, Vetor } from "./types";
 
 const PARAMS_VET: ParamsVetorizacao = {
   modo: "auto", limiar: null, inverter: false, suavizacao: 1, fechar_lacunas_px: 7, remover_ruido_px: 2,
   preencher_buracos: false, simplificacao_px: 1.2, area_minima_px: 400, recorte: null,
 };
 const RELEVO_PADRAO: ParamsRelevo = { ativo: true, modo: "ambos", detalhe: 5, linha_mm: null, margem_borda_mm: 0.5 };
-const CHAVE_TUTORIAL = "biscuit3d_tutorial_visto";
-const CHAVE_TEMA = "biscuit3d_tema";
 const TAMANHOS_RAPIDOS = [30, 40, 50, 60, 80];
 const PECAS_VISIVEIS = 12;
 
-type Tema = "escuro" | "claro";
 type Carimbo = "liso" | "relevo";
+type Tela = "criar" | "projetos" | "medidas" | "palavras" | "config";
+const MENU: { id: Tela; nome: string; icone: NomeIcone }[] = [
+  { id: "criar", nome: "Criar peça", icone: "forma" },
+  { id: "projetos", nome: "Meus projetos", icone: "pasta" },
+  { id: "medidas", nome: "Medidas", icone: "regua" },
+  { id: "palavras", nome: "Palavras", icone: "livro" },
+  { id: "config", nome: "Configurações", icone: "engrenagem" },
+];
 
 const converterPapeis = (p?: Record<string, Papel>): Record<number, Papel> =>
   Object.fromEntries(Object.entries(p ?? {}).map(([k, v]) => [Number(k), v]));
-
-const lerTutorialVisto = () => { try { return localStorage.getItem(CHAVE_TUTORIAL) === "1"; } catch { return false; } };
-const gravarTutorialVisto = () => { try { localStorage.setItem(CHAVE_TUTORIAL, "1"); } catch { /* sem armazenamento: tudo bem */ } };
-const lerTema = (): Tema => { try { return localStorage.getItem(CHAVE_TEMA) === "claro" ? "claro" : "escuro"; } catch { return "escuro"; } };
 
 const PRODUTOS: { id: Tipo; titulo: string; texto: string }[] = [
   { id: "cortador", titulo: "Cortador", texto: "A peça com paredes finas que corta a massa no formato do desenho." },
@@ -57,7 +61,12 @@ export default function App() {
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const perfilSalvo = useRef("");
 
-  const [tema, setTema] = useState<Tema>(lerTema);
+  const [tema, setTema] = useState<Tema>("claro");
+  const [tela, setTela] = useState<Tela>("criar");
+  const [perguntarTema, setPerguntarTema] = useState(false);
+  const [pergunta, setPergunta] = useState<Pergunta | null>(null);
+  const [pastaDados, setPastaDados] = useState("");
+  const [avisoAtualizacao, setAvisoAtualizacao] = useState("");
   const [passo, setPasso] = useState(1);
   const [projeto, setProjeto] = useState<{ id: string; vetor: Vetor } | null>(null);
   const [papeis, setPapeis] = useState<Record<number, Papel>>({});
@@ -91,15 +100,26 @@ export default function App() {
   const [pastaExport, setPastaExport] = useState("");
   const [exportMsg, setExportMsg] = useState("");
   const [arrastando, setArrastando] = useState(false);
-  const [tutorial, setTutorial] = useState<{ aberto: boolean; aba: "tour" | "glossario"; chave: number }>({
-    aberto: !lerTutorialVisto(), aba: "tour", chave: 0,
-  });
+  const [tutorial, setTutorial] = useState(false);
+  const tutorialVisto = useRef(true);
   const semRevetorizar = useRef(true);
+  const [versaoApp, setVersaoApp] = useState("");
+  const [atualizacao, setAtualizacao] = useState<InfoAtualizacao | null>(null);
+  const [estadoAtu, setEstadoAtu] = useState<EstadoAtualizacao | null>(null);
+  const [atuDispensada, setAtuDispensada] = useState(false);
 
+  useEffect(() => { document.documentElement.dataset.tema = tema; }, [tema]);
+  // primeira vez: pergunta o tema; depois mostra o tutorial uma única vez
   useEffect(() => {
-    document.documentElement.dataset.tema = tema;
-    try { localStorage.setItem(CHAVE_TEMA, tema); } catch { /* sem armazenamento: tudo bem */ }
-  }, [tema]);
+    api.preferencias().then((p) => {
+      tutorialVisto.current = p.tutorial_visto;
+      if (!p.tema) { setPerguntarTema(true); return; }
+      setTema(p.tema);
+      if (!p.tutorial_visto) setTutorial(true);
+    }).catch(() => { /* segue no tema claro */ });
+  }, []);
+  const mudarTema = (t: Tema) => { setTema(t); api.guardarPreferencias({ tema: t }).catch(() => setErro("Não consegui guardar a sua escolha de tema.")); };
+  const primeiroTema = (t: Tema) => { mudarTema(t); setPerguntarTema(false); if (!tutorialVisto.current) setTutorial(true); };
 
   const tratar = useCallback(async <T,>(rotulo: string, fn: () => Promise<T>): Promise<T | undefined> => {
     setErro(""); setOcupado(rotulo);
@@ -117,13 +137,58 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    api.saude().then((s) => setSaude({ ok: true, texto: `Motor local ativo · ${Object.entries(s.dependencias).map(([k, v]) => `${k} ${v}`).join(" · ")}` }))
+    api.saude().then((s) => {
+      setSaude({ ok: true, texto: `Motor local ativo · ${Object.entries(s.dependencias).map(([k, v]) => `${k} ${v}`).join(" · ")}` });
+      setVersaoApp(s.versao);
+      setPastaDados(s.pasta_dados);
+      api.verificarAtualizacao().then(setAtualizacao).catch(() => { /* sem internet: segue normal */ });
+    })
       .catch(() => setSaude({ ok: false, texto: "Servidor local não encontrado" }));
     tratar("Carregando…", async () => { await atualizarListas(); await carregarPerfil("padrao-medido"); });
   }, [atualizarListas, carregarPerfil, tratar]);
 
-  const abrirTutorial = (aba: "tour" | "glossario" = "tour") => setTutorial((t) => ({ aberto: true, aba, chave: t.chave + 1 }));
-  const fecharTutorial = (naoMostrar: boolean) => { if (naoMostrar) gravarTutorialVisto(); setTutorial((t) => ({ ...t, aberto: false })); };
+  const fecharTutorial = useCallback(() => {
+    setTutorial(false); tutorialVisto.current = true;
+    api.guardarPreferencias({ tutorial_visto: true }).catch(() => {});
+  }, []);
+  const procurarAtualizacao = async () => {
+    setAvisoAtualizacao("Procurando…");
+    try {
+      const info = await api.verificarAtualizacao();
+      setAtualizacao(info); setAtuDispensada(false);
+      setAvisoAtualizacao(info.disponivel ? `Há uma versão nova: ${info.nova}. Use o botão no topo da tela.`
+        : info.motivo === "sem_conexao" ? "Não consegui verificar. Confira a internet." : "Você já está na versão mais recente disponível.");
+    } catch (e) { setAvisoAtualizacao((e as Error).message); }
+  };
+
+  // ---------- atualização automática ----------
+  const atualizarAgora = () => {
+    if (!atualizacao?.nova) return;
+    setPergunta({
+      titulo: `Instalar a versão ${atualizacao.nova} agora?`,
+      texto: "O programa vai fechar e abrir de novo sozinho em menos de um minuto. Seus projetos ficam salvos.",
+      confirmar: "Atualizar agora",
+      onOk: async () => { try { setEstadoAtu(await api.aplicarAtualizacao()); } catch (e) { setErro((e as Error).message); } },
+    });
+  };
+  useEffect(() => {
+    if (!estadoAtu || estadoAtu.fase === "parado" || estadoAtu.fase === "erro") return;
+    let vivo = true;
+    const inicio = Date.now();
+    const t = setInterval(async () => {
+      if (estadoAtu.fase !== "reiniciando") {
+        try { const e = await api.estadoAtualizacao(); if (vivo) setEstadoAtu(e); } catch { /* servidor reiniciando */ }
+        return;
+      }
+      // reiniciando: espera a versão nova responder e recarrega a página
+      try {
+        const s = await api.saude();
+        if (s.versao && s.versao !== versaoApp) window.location.reload();
+      } catch { /* ainda fechado */ }
+      if (vivo && Date.now() - inicio > 120000) setEstadoAtu({ ...estadoAtu, fase: "erro", erro: "", mensagem: "A versão nova está demorando para abrir. Abra o Biscuit 3D Studio de novo pelo ícone." });
+    }, 1200);
+    return () => { vivo = false; clearInterval(t); };
+  }, [estadoAtu, versaoApp]);
 
   // ---------- importação / vetorização ----------
   const aplicarVetor = (v: Vetor) => {
@@ -135,7 +200,7 @@ export default function App() {
     setParamsVet(PARAMS_VET);
     setProjeto({ id: r.projeto_id, vetor: r }); aplicarVetor(r);
     setResultado(null); setExportMsg(""); setFerramenta("externo"); setVarias(false); setVerTodas(false);
-    setPasso(2);
+    setTela("criar"); setPasso(2);
     await atualizarListas();
   });
 
@@ -178,17 +243,16 @@ export default function App() {
   const alterado = perfil ? JSON.stringify(perfil) !== perfilSalvo.current : false;
   const mudarParam = (k: string, v: number | boolean) => setPerfil((p) => (p ? { ...p, [k]: Number.isNaN(v) ? 0 : v } : p));
   const salvarPerfil = () => tratar("Salvando perfil…", async () => { await api.atualizarPerfil(perfilId, perfil!); perfilSalvo.current = JSON.stringify(perfil); await atualizarListas(); });
-  const salvarComo = () => {
-    const nome = window.prompt("Dê um nome para o novo perfil:", `${perfil?.nome ?? "Perfil"} (cópia)`);
-    if (!nome) return;
-    tratar("Salvando perfil…", async () => {
+  const salvarComo = () => setPergunta({
+    titulo: "Dê um nome para o novo perfil", campo: `${perfil?.nome ?? "Perfil"} (cópia)`, confirmar: "Salvar",
+    onOk: (nome) => tratar("Salvando perfil…", async () => {
       const r = await api.criarPerfil({ ...perfil!, nome }); await atualizarListas(); await carregarPerfil(r.id);
-    });
-  };
-  const excluirPerfil = () => {
-    if (!window.confirm("Excluir este perfil? Essa ação não pode ser desfeita.")) return;
-    tratar("Excluindo perfil…", async () => { await api.excluirPerfil(perfilId); await atualizarListas(); await carregarPerfil("padrao-medido"); });
-  };
+    }),
+  });
+  const excluirPerfil = () => setPergunta({
+    titulo: "Excluir este perfil?", texto: "Essa ação não pode ser desfeita.", confirmar: "Excluir", perigo: true,
+    onOk: () => tratar("Excluindo perfil…", async () => { await api.excluirPerfil(perfilId); await atualizarListas(); await carregarPerfil("padrao-medido"); }),
+  });
 
   // ---------- geração ----------
   const contagem = (papel: Papel) => Object.values(papeis).filter((p) => p === papel).length;
@@ -251,13 +315,17 @@ export default function App() {
     if (ui.perfil) setPerfil(ui.perfil);
     const res = (p.projeto as { resultado?: Resultado } | null)?.resultado ?? null;
     setResultado(res); setVersao((v) => v + 1); setArquivoVisto("modelo.stl"); setExportMsg("");
-    setPasso(res ? 4 : 2);
+    setTela("criar"); setPasso(res ? 4 : 2);
   });
-  const novoProjeto = () => {
-    if (projeto && !window.confirm("Começar um projeto novo? O projeto atual fica salvo em “Meus projetos”.")) return;
+  const zerarProjeto = () => {
     semRevetorizar.current = true;
     setProjeto(null); setPapeis({}); setPassado([]); setFuturo([]); setResultado(null); setExportMsg("");
-    setSelecionado(null); setParamsVet(PARAMS_VET); setRelevoAuto(RELEVO_PADRAO); setCarimbo("liso"); setPrevia(null); setPasso(1);
+    setSelecionado(null); setParamsVet(PARAMS_VET); setRelevoAuto(RELEVO_PADRAO); setCarimbo("liso"); setPrevia(null);
+    setTela("criar"); setPasso(1);
+  };
+  const novoProjeto = () => {
+    if (!projeto) return zerarProjeto();
+    setPergunta({ titulo: "Começar um projeto novo?", texto: "O projeto atual fica salvo em “Meus projetos”.", confirmar: "Começar novo", onOk: zerarProjeto });
   };
   useEffect(() => {
     if (!projeto) return;
@@ -276,6 +344,7 @@ export default function App() {
   const nomeAmigavel = (arq: string) =>
     arq === "cortador.stl" ? "Cortador" : arq === "carimbo.stl" ? "Carimbo"
       : tipo === "marcador" ? "Marcador" : tipo === "conjunto" ? "Conjunto" : "Cortador";
+  const ordemArq = (n: string) => (n === "carimbo.stl" ? 0 : n === "cortador.stl" ? 1 : 2);
   const nomeVisto = resultado?.arquivos.find((a) => a.nome === arquivoVisto) ? arquivoVisto : "modelo.stl";
   const bloqueado = resultado?.status === "BLOQUEADO";
   const diametro = perfil ? Number(perfil.marcador_diametro_mm) : 15;
@@ -302,92 +371,116 @@ export default function App() {
   const bloqueante = ocupado.startsWith("Gerando") || ocupado.startsWith("Lendo");
   const dicaFerramenta = FERRAMENTAS.find((f) => f.id === ferramenta)!.texto;
 
-  const dicaRodape =
-    passo === 1 ? (projeto ? "Imagem pronta! Pode continuar." : "Escolha uma imagem para começar.")
-    : passo === 2 ? (nForma + nRelevo > 0 ? "Pronto! Pode continuar." : "Clique numa peça do desenho para começar.")
-    : passo === 3 ? (podeGerar ? "Confira e clique em Gerar modelo 3D." : "Volte e escolha uma peça como forma.")
-    : "Quer mudar algo? Volte e gere de novo.";
+  const comPainel = tela === "criar" && passo > 1 && !!projeto;
 
   return (
-    <div className="app" onDragOver={(e) => { e.preventDefault(); setArrastando(true); }}
+    <div className="app" onDragOver={(e) => { e.preventDefault(); if (e.dataTransfer.types.includes("Files")) setArrastando(true); }}
          onDragLeave={(e) => { if (e.currentTarget === e.target) setArrastando(false); }} onDrop={soltar}>
 
-      {/* ================= BARRA LATERAL ================= */}
-      <aside className="lateral">
-        <div className="marca"><Logo tam={40} /><div><h1>Biscuit 3D Studio</h1><span>Do desenho ao cortador 3D</span></div></div>
-
-        <div className="rotulo">Etapas</div>
-        <Passos atual={passo} liberado={liberado} onIr={ir} />
-
-        <div className="rotulo">Meus projetos</div>
-        <div className="lista-proj">
-          {recentes.length === 0 && <p className="dica">Seus projetos aparecem aqui.</p>}
-          {recentes.slice(0, 4).map((r) => (
-            <button key={r.id} className={`proj ${projeto?.id === r.id ? "on" : ""}`} onClick={() => abrir(r.id)} title={r.nome}>
-              <i className={r.tem_modelo ? "pronto" : ""} />
-              <span><b>{r.nome}</b><small>{r.tem_modelo ? "Modelo pronto" : "Em andamento"}</small></span>
-            </button>
-          ))}
-        </div>
-        <button className="btn-novo" onClick={novoProjeto}><Icone nome="mais" tam={18} /><span>Novo projeto</span></button>
-
-        <div className="lateral-fim">
-          <div className="ajuda-card">
-            <div className="ajuda-topo"><span className="ajuda-icone"><Icone nome="lampada" tam={20} /></span><b>Ajuda</b></div>
-            <div className="ajuda-botoes">
-              <button className="sec" onClick={() => abrirTutorial("tour")} title="Passo a passo em 1 minuto"><Icone nome="ajuda" tam={17} /> Tutorial</button>
-              <button className="sec" onClick={() => abrirTutorial("glossario")} title="O que significa cada palavra"><Icone nome="livro" tam={17} /> Palavras</button>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      {/* ================= PALCO (CENTRO) ================= */}
-      <div className="centro">
-        <header className="topo-centro">
-          <div className="caminho"><span>Meus projetos</span><i>/</i><b>{nomeProjeto}</b></div>
-          <span className={`pilula-status ${saude.ok === false ? "off" : ""}`} title={saude.texto}>
-            <i />{saude.ok === false ? "Servidor local desligado" : saude.ok ? "Pronto para usar" : "Verificando…"}
-          </span>
-          <button className="sec" onClick={() => setTema(tema === "escuro" ? "claro" : "escuro")} title="Trocar a aparência do programa">
-            <Icone nome={tema === "escuro" ? "sol" : "lua"} tam={18} /> {tema === "escuro" ? "Tema claro" : "Tema escuro"}
+      <nav className="lateral" aria-label="Menu">
+        <div className="marca"><Logo tam={36} /><span>Biscuit <em>3D</em></span></div>
+        {MENU.map((m) => (
+          <button key={m.id} className={`item-menu ${tela === m.id ? "on" : ""}`} aria-current={tela === m.id ? "page" : undefined} title={m.nome} onClick={() => setTela(m.id)}>
+            <Icone nome={m.icone} tam={20} /><span>{m.nome}</span>
           </button>
-          <button className="sec" onClick={() => abrirTutorial("tour")}><Icone nome="ajuda" tam={18} /> Ajuda</button>
-        </header>
+        ))}
+        <button className="btn-tutorial" onClick={() => setTutorial(true)} title="Ver o tutorial">
+          <Icone nome="ajuda" tam={22} /><span><b>Ver o tutorial</b><small>Passo a passo animado</small></span>
+        </button>
+      </nav>
 
-        {ocupado && !bloqueante && <div className="faixa ocupado"><span className="spinner p" />{ocupado}</div>}
-        {erro && (
-          <div className="faixa erro" role="alert">
-            <Icone nome="alerta" tam={20} /><span><b>Algo não saiu como esperado.</b> {erro}</span>
-            <button className="icone-btn" aria-label="Fechar aviso" onClick={() => setErro("")}><Icone nome="fechar" tam={18} /></button>
-          </div>
-        )}
+      <div className={`conteudo ${comPainel ? "" : "unica"}`}>
+        <main className="centro">
+          {tela === "criar" && (
+            <div className="topo">
+              <Passos atual={passo} liberado={liberado} onIr={ir} />
+              {projeto && <span className="nome-proj" title={nomeProjeto}>{nomeProjeto}</span>}
+              {projeto && <button className="sec" onClick={novoProjeto}><Icone nome="mais" tam={18} /> Novo</button>}
+            </div>
+          )}
+          {saude.ok === false && <div className="faixa erro" role="alert"><Icone nome="alerta" tam={20} /><span>O motor do programa parou. Feche e abra o Biscuit 3D Studio de novo.</span></div>}
+        {atualizacao?.disponivel && !atuDispensada && !estadoAtu && (
+            <div className="faixa atualizar" role="status">
+              <Icone nome="baixar" tam={20} />
+              <span><b>Versão nova disponível: {atualizacao.nova}</b> (você está na {atualizacao.atual}).
+                {atualizacao.notas && <details><summary>O que mudou?</summary><pre>{atualizacao.notas}</pre></details>}</span>
+              <button className="principal" onClick={atualizarAgora}>Atualizar agora</button>
+              <button className="icone-btn" aria-label="Lembrar depois" title="Lembrar depois" onClick={() => setAtuDispensada(true)}><Icone nome="fechar" tam={18} /></button>
+            </div>
+          )}
+          {ocupado && !bloqueante && <div className="faixa ocupado"><span className="spinner p" />{ocupado}</div>}
+          {erro && (
+            <div className="faixa erro" role="alert">
+              <Icone nome="alerta" tam={20} /><span><b>Algo não saiu como esperado.</b> {erro}</span>
+              <button className="icone-btn" aria-label="Fechar aviso" onClick={() => setErro("")}><Icone nome="fechar" tam={18} /></button>
+            </div>
+          )}
 
-        {/* ---- etapa 1 ---- */}
-        {passo === 1 && (
-          <div className="cartao-palco">
-            <label className={`dropzone ${arrastando ? "ativo" : ""}`}>
-              {projeto
-                ? <img className="dz-img" src={api.urlOriginal(projeto.id)} alt="Imagem carregada" />
-                : <span className="dz-icone"><Icone nome="upload" tam={40} /></span>}
-              <b>{projeto ? "Imagem carregada" : "Arraste a imagem para cá"}</b>
-              <span className="dz-sub">{projeto ? "Para trocar, arraste outra imagem para cá ou clique." : "ou clique para escolher no computador"}</span>
-              <span className="btn-fake"><Icone nome="upload" tam={18} /> {projeto ? "Trocar imagem" : "Escolher imagem"}</span>
-              <small>PNG, JPG ou SVG · tudo é processado aqui, nada é enviado para a internet</small>
-              <input type="file" accept=".png,.jpg,.jpeg,.svg" hidden onChange={escolherArquivo} />
-            </label>
-          </div>
-        )}
 
-        {/* ---- etapa 2 ---- */}
-        {passo === 2 && projeto && (
-          <>
-            <div className="cartao-palco">
+          {tela === "projetos" && <Projetos lista={recentes} onAbrir={abrir} onNovo={novoProjeto} />}
+          {tela === "palavras" && <Palavras />}
+          {tela === "config" && (
+            <Configuracoes tema={tema} onTema={mudarTema} onTutorial={() => setTutorial(true)} versao={versaoApp} pastaDados={pastaDados}
+              motor={saude.texto} onVerificar={procurarAtualizacao} avisoAtualizacao={avisoAtualizacao} />
+          )}
+          {tela === "medidas" && (
+            <>
+              <header className="titulo-pagina"><h1>Medidas de fabricação</h1><p>Você <b>não precisa mexer aqui</b>. O padrão da fábrica foi medido nos seus modelos de referência.</p></header>
+              <section className="cartao bloco-config">
+                {perfil && <PainelPerfil metas={metas} perfil={perfil} perfis={perfis} perfilId={perfilId} alterado={alterado}
+                  onSelecionar={(id) => tratar("Carregando perfil…", () => carregarPerfil(id))} onMudar={mudarParam}
+                  onSalvar={salvarPerfil} onSalvarComo={salvarComo} onExcluir={excluirPerfil} />}
+              </section>
+            </>
+          )}
+
+          {/* ---- etapa 1 ---- */}
+          {tela === "criar" && passo === 1 && (
+            <>
+              <section className="cartao heroi">
+                <div className="heroi-texto">
+                  <h1>Oi! O que vamos criar hoje?</h1>
+                  <p>Escolha um desenho. O programa transforma ele em cortador e carimbo para você.</p>
+                  <div className="heroi-botoes">
+                    <label className="principal grande">
+                      <Icone nome="upload" tam={20} /> {projeto ? "Trocar imagem" : "Escolher imagem"}
+                      <input type="file" accept=".png,.jpg,.jpeg,.svg" className="oculto" onChange={escolherArquivo} />
+                    </label>
+                    {projeto ? <button className="rosa grande" onClick={() => setPasso(2)}>Continuar <Icone nome="seta" tam={20} /></button>
+                             : <button className="rosa grande" onClick={() => setTutorial(true)}>Me ensina primeiro</button>}
+                  </div>
+                </div>
+                <label className={`dropzone ${arrastando ? "ativo" : ""}`}>
+                  {projeto ? <img src={api.urlOriginal(projeto.id)} alt="Imagem carregada" /> : <span className="dz-icone"><Icone nome="upload" tam={36} /></span>}
+                  <b>{projeto ? "Imagem carregada" : "Arraste a imagem para cá"}</b>
+                  <small>PNG, JPG ou SVG. Nada vai para a internet.</small>
+                  <input type="file" accept=".png,.jpg,.jpeg,.svg" hidden onChange={escolherArquivo} />
+                </label>
+              </section>
+              <h2 className="sub">Para ficar bom de primeira</h2>
+              <div className="grade-dicas">
+                <div className="cartao"><span className="n">1</span><b>Contorno bem claro</b><p>Linhas fortes, fáceis de separar do fundo.</p></div>
+                <div className="cartao"><span className="n">2</span><b>Fundo liso</b><p>Branco ou transparente funciona melhor.</p></div>
+                <div className="cartao inverso"><span className="n">3</span><b>Uma cartela também serve</b><p>Você escolhe o desenho no próximo passo.</p></div>
+              </div>
+              {recentes.length > 0 && (
+                <>
+                  <h2 className="sub">Continuar um projeto</h2>
+                  <div className="grade-proj">{recentes.slice(0, 4).map((r) => <CartaoProjeto key={r.id} r={r} onAbrir={abrir} />)}</div>
+                </>
+              )}
+            </>
+          )}
+
+          {/* ---- etapa 2 ---- */}
+          {tela === "criar" && passo === 2 && projeto && (
+            <>
+              <div className="cartao-palco">
               <EditorContornos imagemUrl={api.urlOriginal(projeto.id)} vetor={projeto.vetor} papeis={papeis}
                 onClicar={clicarContorno} mostrarImagem={mostrarImagem} mostrarContornosIgnorados={mostrarIgn}
                 selecionado={selecionado} onSelecionar={setSelecionado}
                 dicaClique={ferramenta === "externo" ? "clique para usar como forma" : ferramenta === "detalhe" ? "clique para marcar como relevo" : "clique para ignorar"} />
-            </div>
+              </div>
             <div className="acoes-palco">
               <button className="btn-acao" onClick={desfazer} disabled={!passado.length}><Icone nome="desfazer" tam={18} /> Desfazer</button>
               <button className="btn-acao" onClick={refazer} disabled={!futuro.length}><Icone nome="refazer" tam={18} /> Refazer</button>
@@ -396,43 +489,54 @@ export default function App() {
               <button className={`btn-acao alterna ${mostrarImagem ? "lig" : ""}`} aria-pressed={mostrarImagem} onClick={() => setMostrarImagem(!mostrarImagem)} title="Mostrar ou esconder a imagem original"><Icone nome="olho" tam={18} /> Imagem</button>
               <button className={`btn-acao alterna ${mostrarIgn ? "lig" : ""}`} aria-pressed={mostrarIgn} onClick={() => setMostrarIgn(!mostrarIgn)} title="Mostrar ou esconder o contorno das peças que você ignorou"><Icone nome="olho" tam={18} /> Ignoradas</button>
             </div>
-          </>
-        )}
+            </>
+          )}
 
-        {/* ---- etapa 3 ---- */}
-        {passo === 3 && projeto && (
-          <>
-            <div className="cartao-palco">
+          {/* ---- etapa 3 ---- */}
+          {tela === "criar" && passo === 3 && projeto && (
+            <>
+              <h2 className="sub">O que você quer criar?</h2>
+              <div className="grade-produtos" role="radiogroup" aria-label="Produto">
+                {PRODUTOS.map((pr) => (
+                  <button key={pr.id} role="radio" aria-checked={tipo === pr.id} className={`produto p-${pr.id} ${tipo === pr.id ? "on" : ""}`} onClick={() => setTipo(pr.id)}>
+                    <IlustracaoProduto tipo={pr.id} />
+                    <b>{pr.titulo}</b><small>{pr.texto}</small>
+                    <span className="escolha">{tipo === pr.id ? "✓ Escolhido" : "Escolher"}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="cartao-palco">
               <EditorContornos imagemUrl={api.urlOriginal(projeto.id)} vetor={projeto.vetor} papeis={papeis}
                 mostrarImagem mostrarContornosIgnorados={false} selecionado={null} onSelecionar={setSelecionado}
                 somenteLeitura relevoPrevia={previa?.poligonos} foco={focoForma} />
-            </div>
-            <div className="acoes-palco">
-              <span className="info-palco"><Icone nome="info" tam={18} /> Esta é a peça escolhida{relevoAutoLigado && previa && previa.n_pecas > 0 ? ". Em laranja, o relevo do carimbo." : "."}</span>
-              <span className="sep" />
-              <button className="btn-acao" onClick={() => setPasso(2)}><Icone nome="voltar" tam={18} /> Mudar a peça</button>
-            </div>
-          </>
-        )}
-
-        {/* ---- etapa 4 ---- */}
-        {passo === 4 && projeto && (
-          <>
-            {resultado && resultado.arquivos.length > 1 && (
-              <div className="seletor-peca">
-                <span>Ver no 3D:</span>
-                <div className="segmentado">
-                  {resultado.arquivos.map((a) => (
-                    <button key={a.nome} className={nomeVisto === a.nome ? "on" : ""} onClick={() => setArquivoVisto(a.nome)}>{nomeAmigavel(a.nome)}</button>
-                  ))}
-                </div>
               </div>
-            )}
-            <div className="cartao-palco">
-              <Visualizador3D url={resultado ? api.urlArquivo(projeto.id, nomeVisto, versao) : null} tema={tema} />
-            </div>
-            {resultado && (
               <div className="acoes-palco">
+                <span className="info-palco"><Icone nome="info" tam={18} /> Esta é a peça escolhida{relevoAutoLigado && previa && previa.n_pecas > 0 ? ". Em laranja, o relevo do carimbo." : "."}</span>
+                <span className="sep" />
+                <button className="btn-acao" onClick={() => setPasso(2)}><Icone nome="voltar" tam={18} /> Mudar a peça</button>
+              </div>
+            </>
+          )}
+
+          {/* ---- etapa 4 ---- */}
+          {tela === "criar" && passo === 4 && projeto && (
+            <>
+              {resultado && resultado.arquivos.length > 1 && (
+                <div className="seletor-peca">
+                  <div className="segmentado" role="group" aria-label="Ver no 3D">
+                    {resultado.arquivos.map((a) => (
+                      <button key={a.nome} className={nomeVisto === a.nome ? "on" : ""} onClick={() => setArquivoVisto(a.nome)}>{a.nome === "modelo.stl" ? "Os dois" : nomeAmigavel(a.nome)}</button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="cartao-palco">
+                <Visualizador3D url={resultado ? api.urlArquivo(projeto.id, nomeVisto, versao) : null} tema={tema} />
+              </div>
+              {resultado && (
+                <div className="grade-baixar">
+                  <section className="cartao baixar-imprimir">
+                    <h3>Para imprimir</h3><p>Arquivos .stl</p>
                 {[...resultado.arquivos].sort((a, b) => Number(a.nome === "modelo.stl") - Number(b.nome === "modelo.stl")).map((a) => {
                   const junto = a.nome === "modelo.stl" && resultado.arquivos.length > 1;
                   return (
@@ -441,51 +545,60 @@ export default function App() {
                     </a>
                   );
                 })}
-                {bloqueado && <span className="erro">Salvamento bloqueado: volte e corrija os problemas.</span>}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* ================= PAINEL DIREITO ================= */}
-      <section className="direita" aria-label={`Passo ${passo}`}>
-        <div className="direita-topo">
-          <span className="etapa-tag">Passo {passo} de 4</span>
-          <div className="progresso" aria-hidden="true">{[1, 2, 3, 4].map((n) => <i key={n} className={n <= passo ? "on" : ""} />)}</div>
-          <h2>{TEXTOS[passo].t}</h2>
-          <p>{TEXTOS[passo].d}</p>
-        </div>
-
-        <div className="direita-corpo">
-          {/* ---- etapa 1 ---- */}
-          {passo === 1 && (
-            <>
-              <div className="bloco dicas-lista">
-                <h3 className="sub">Para ter um bom resultado</h3>
-                <div className="dica-item"><span className="n">1</span><div><b>Contorno bem claro</b><p>Linhas definidas e boa separação do fundo dão o melhor resultado.</p></div></div>
-                <div className="dica-item"><span className="n">2</span><div><b>Uma peça de cada vez</b><p>Se a imagem tem vários desenhos (uma cartela), você escolhe qual usar no passo 2.</p></div></div>
-                <div className="dica-item"><span className="n">3</span><div><b>Imagem nítida</b><p>Quanto maior e mais nítida a imagem, mais bonito fica o contorno.</p></div></div>
-              </div>
-              {recentes.length > 0 && (
-                <div className="bloco">
-                  <h3 className="sub">Continuar um projeto</h3>
-                  <div className="grade-recentes">
-                    {recentes.slice(0, 6).map((r) => (
-                      <button key={r.id} className="cartao-recente" onClick={() => abrir(r.id)}>
-                        <span className="mini-thumb"><img src={api.urlOriginal(r.id)} alt="" onError={(e) => { (e.currentTarget as HTMLImageElement).style.visibility = "hidden"; }} /></span>
-                        <b>{r.nome}</b><small>{r.tem_modelo ? "Modelo 3D pronto" : "Em andamento"}</small>
-                      </button>
+                  </section>
+                  <section className="cartao baixar-fusion">
+                    <h3>Para o Fusion</h3><p>Arquivos .step, sólidos para editar</p>
+                <div className="botoes-step">
+                  {[...resultado.arquivos]
+                    .sort((a, b) => ordemArq(a.nome) - ordemArq(b.nome))
+                    .map((a) => (
+                      <a key={a.nome} className={`${a.nome === "carimbo.stl" || resultado.arquivos.length === 1 ? "btn-baixar" : "btn-baixar-sec"} ${bloqueado ? "off" : ""}`}
+                         href={bloqueado ? undefined : api.urlStep(projeto.id, a.nome, versao)} download={a.nome.replace(".stl", ".step")}>
+                        <Icone nome="baixar" tam={20} /> {a.nome === "modelo.stl" && resultado.arquivos.length > 1 ? "Os dois juntos" : `Baixar ${nomeAmigavel(a.nome).toLowerCase()}`} <small>.step</small>
+                      </a>
                     ))}
-                  </div>
+                </div>
+                  </section>
+                  {(resultado.desenho_fusion || resultado.imagem_canvas) && (
+                    <section className="cartao baixar-desenho">
+                      <h3>Desenho na medida</h3><p>Para desenhar por cima</p>
+                    <div className="botoes-step">
+                      {resultado.desenho_fusion && (
+                        <a className="btn-baixar-sec" href={api.urlArquivo(projeto.id, resultado.desenho_fusion, versao)} download="desenho_na_medida.svg">
+                          <Icone nome="baixar" tam={20} /> Linhas do desenho <small>.svg</small>
+                        </a>
+                      )}
+                      {resultado.imagem_canvas && (
+                        <a className="btn-baixar-sec" href={api.urlArquivo(projeto.id, resultado.imagem_canvas, versao)} download="imagem_para_canvas.png">
+                          <Icone nome="baixar" tam={20} /> Imagem para Canvas <small>.png</small>
+                        </a>
+                      )}
+                    </div>
+                    <details className="avancado leve">
+                      <summary>Como usar no Fusion</summary>
+                      <ol className="passos-fusion">
+                        <li><b>SVG (mais fácil):</b> Criar esboço na face de cima do carimbo › Inserir › <b>Inserir SVG</b>. Entra no tamanho exato; se precisar, arraste até o contorno preto ficar sobre a borda. As linhas vermelhas são os detalhes do desenho.</li>
+                        {resultado.desenho_mm && <li><b>Imagem:</b> Inserir › <b>Canvas</b> na face de cima. Depois, em Canvases, botão direito › <b>Calibrar</b>: clique na borda esquerda e na direita da imagem e digite <b>{String(resultado.desenho_mm[0]).replace(".", ",")} mm</b>.</li>}
+                      </ol>
+                    </details>
+                    </section>
+                  )}
                 </div>
               )}
             </>
           )}
+        </main>
 
-          {/* ---- etapa 2 ---- */}
-          {passo === 2 && projeto && (
-            <>
+        {comPainel && projeto && (
+          <aside className="direita" aria-label={`Passo ${passo}`}>
+            <div className="direita-corpo">
+              <header className="titulo-painel">
+                <h2>{passo === 3 ? "Carimbo e tamanho" : passo === 4 ? "Resultado" : TEXTOS[passo].t}</h2>
+                <p>{passo === 3 ? "As medidas de fabricação já estão certas." : TEXTOS[passo].d}</p>
+              </header>
+
+              {passo === 2 && (
+                <>
               <div className="ferramentas" role="radiogroup" aria-label="Ferramenta">
                 {FERRAMENTAS.map((f) => (
                   <button key={f.id} role="radio" aria-checked={ferramenta === f.id} className={`ferr ${ferramenta === f.id ? "on" : ""}`}
@@ -543,23 +656,11 @@ export default function App() {
                   <button className="sec" onClick={restaurarVetor}>Voltar ao automático</button>
                 </details>
               )}
-            </>
-          )}
+                </>
+              )}
 
-          {/* ---- etapa 3 ---- */}
-          {passo === 3 && projeto && (
-            <>
-              <h3 className="sub">Produto</h3>
-              <div className="opcoes" role="radiogroup" aria-label="Produto">
-                {PRODUTOS.map((pr) => (
-                  <button key={pr.id} role="radio" aria-checked={tipo === pr.id} className={`opcao ${tipo === pr.id ? "on" : ""}`} onClick={() => setTipo(pr.id)}>
-                    <IlustracaoProduto tipo={pr.id} />
-                    <span><b>{pr.titulo}</b><small>{pr.texto}</small></span>
-                    {tipo === pr.id && <span className="marca-ok"><Icone nome="check" tam={16} /></span>}
-                  </button>
-                ))}
-              </div>
-
+              {passo === 3 && (
+                <>
               {tipo === "conjunto" && (
                 <>
                   <h3 className="sub">Como deve ser o carimbo?</h3>
@@ -627,52 +728,25 @@ export default function App() {
                 </>
               )}
 
-              {perfil && (
-                <details className="avancado">
-                  <summary><Icone nome="engrenagem" tam={18} /> Medidas de fabricação <small>· {perfis.find((x) => x.id === perfilId)?.nome ?? "perfil"}</small></summary>
-                  <p className="dica">Você <b>não precisa mexer aqui</b>. O perfil padrão foi medido nos seus modelos de referência. Só altere se a sua fábrica mudou o padrão.</p>
-                  <PainelPerfil metas={metas} perfil={perfil} perfis={perfis} perfilId={perfilId} alterado={alterado}
-                    onSelecionar={(id) => tratar("Carregando perfil…", () => carregarPerfil(id))} onMudar={mudarParam}
-                    onSalvar={salvarPerfil} onSalvarComo={salvarComo} onExcluir={excluirPerfil} />
-                </details>
-              )}
-
+                  <button className="sec linha-larga" onClick={() => setTela("medidas")}>
+                    <span>Medidas de fabricação<small>{perfis.find((x) => x.id === perfilId)?.nome ?? "perfil"}</small></span> ›
+                  </button>
               {!podeGerar && (
                 <div className="resumo alerta">
                   {tipo === "marcador" ? "Volte e marque ao menos uma peça como Relevo ou Forma." : "Volte e escolha uma peça como Forma do cortador."}
                 </div>
               )}
-            </>
-          )}
+                </>
+              )}
 
-          {/* ---- etapa 4 ---- */}
-          {passo === 4 && projeto && resultado && (
-            <>
-              <Validacao r={resultado} />
-
-              <div className="bloco fusion">
-                <h3 className="sub">Vai editar no Fusion 360?</h3>
-                <p className="dica">Baixe em <b>STEP</b>: o Fusion abre como corpo sólido. Dá para criar um esboço na face de cima e desenhar as marcações por cima.</p>
-                <div className="botoes-step">
-                  {[...resultado.arquivos].filter((a) => a.nome !== "modelo.stl" || resultado.arquivos.length === 1)
-                    .sort((a, b) => Number(a.nome === "cortador.stl") - Number(b.nome === "cortador.stl"))
-                    .map((a) => {
-                      const pesado = a.nome === "cortador.stl" || (a.nome === "modelo.stl" && tipo === "cortador");
-                      return (
-                        <a key={a.nome} className={`${pesado ? "btn-baixar-sec" : "btn-baixar"} ${bloqueado ? "off" : ""}`}
-                           href={bloqueado ? undefined : api.urlStep(projeto.id, a.nome, versao)} download={a.nome.replace(".stl", ".step")}
-                           title={pesado ? "Arquivo grande: pode demorar alguns segundos para baixar e para abrir no Fusion" : undefined}>
-                          <Icone nome="baixar" tam={20} /> Baixar {nomeAmigavel(a.nome).toLowerCase()} <small>.step{pesado ? " · pesado" : ""}</small>
-                        </a>
-                      );
-                    })}
-                </div>
-                <p className="dica">No Fusion: <b>Arquivo › Abrir › Abrir do meu computador</b> e escolha o arquivo .step.</p>
-              </div>
-
-              <div className="bloco">
-                <h3 className="sub">Quer salvar em uma pasta?</h3>
-                <p className="dica">Os botões <b>Baixar</b> ficam embaixo do modelo 3D. Se preferir, o programa salva tudo (STL, STEP do carimbo, desenho e medidas) numa pasta do computador.</p>
+              {passo === 4 && resultado && (
+                <>
+                  <Validacao r={resultado} />
+                  {bloqueado && <p className="erro">Salvamento bloqueado: volte e corrija os problemas.</p>}
+                  <a className={`btn-baixar grande-link ${bloqueado ? "off" : ""}`} href={bloqueado ? undefined : api.urlPacote(projeto.id, versao)} download>
+                    <Icone nome="baixar" tam={22} /> Baixar tudo num arquivo só <small>.zip</small>
+                  </a>
+                  <p className="dica">Vem separado em pastas: <b>para imprimir</b> e <b>para o Fusion</b>.</p>
                 <details className="avancado leve">
                   <summary><Icone nome="pasta" tam={18} /> Salvar numa pasta do computador</summary>
                   <input placeholder="Pasta de destino (vazio = pasta Biscuit3D/exports)" value={pastaExport} onChange={(e) => setPastaExport(e.target.value)} />
@@ -680,39 +754,48 @@ export default function App() {
                   {exportMsg && <p className="ok">{exportMsg}</p>}
                   <p className="dica">Nunca sobrescreve: se o nome já existir, cria “-2”, “-3”…</p>
                 </details>
-              </div>
+                  <div className="proximos">
+                    <b>E agora?</b>
+                    <ol>
+                      <li>Para imprimir, abra o .stl no fatiador (Bambu Studio). Para editar, use o .step no Fusion 360.</li>
+                      <li>Faça um <b>teste de impressão</b> antes de produzir em quantidade.</li>
+                      <li>Não ficou bom? Volte e ajuste. O projeto continua salvo.</li>
+                    </ol>
+                  </div>
+                </>
+              )}
+            </div>
 
-              <div className="bloco proximos">
-                <h3 className="sub">E agora?</h3>
-                <ol>
-                  <li>Para imprimir, abra o arquivo .stl no seu fatiador (por exemplo, o Bambu Studio). Para editar, use o .step no Fusion 360.</li>
-                  <li>Faça um <b>teste de impressão</b> antes de produzir em quantidade.</li>
-                  <li>Algo não ficou bom? Volte e ajuste. O modelo anterior continua salvo.</li>
-                </ol>
-              </div>
-            </>
-          )}
-        </div>
-
-        <div className="direita-rodape">
-          <p className="rodape-dica">{dicaRodape}</p>
-          <div className="rodape-botoes">
-            {passo > 1 && <button className="sec grande" onClick={() => setPasso(passo - 1)}><Icone nome="voltar" tam={20} /> Voltar</button>}
-            {passo === 1 && <button className="principal grande" disabled={!projeto} onClick={() => setPasso(2)}>Continuar <Icone nome="seta" tam={20} /></button>}
-            {passo === 2 && <button className="principal grande" disabled={nForma + nRelevo === 0} onClick={() => setPasso(3)}>Continuar <Icone nome="seta" tam={20} /></button>}
-            {passo === 3 && <button className="principal grande" disabled={!podeGerar || !!ocupado} onClick={gerar}><Icone nome="cubo" tam={20} /> Gerar modelo 3D</button>}
-            {passo === 4 && <button className="principal grande" onClick={novoProjeto}><Icone nome="novo" tam={20} /> Novo projeto</button>}
-          </div>
-        </div>
-      </section>
+            <div className="direita-rodape">
+              <button className="sec grande" onClick={() => setPasso(passo - 1)}><Icone nome="voltar" tam={20} /> Voltar</button>
+              {passo === 2 && <button className="principal grande" disabled={nForma + nRelevo === 0} onClick={() => setPasso(3)}>Continuar <Icone nome="seta" tam={20} /></button>}
+              {passo === 3 && <button className="principal grande" disabled={!podeGerar || !!ocupado} onClick={gerar}><Icone nome="cubo" tam={20} /> Gerar modelo 3D</button>}
+              {passo === 4 && <button className="principal grande" onClick={novoProjeto}><Icone nome="novo" tam={20} /> Novo projeto</button>}
+            </div>
+          </aside>
+        )}
+      </div>
 
       {bloqueante && (
         <div className="carregando" role="status">
           <div className="carregando-card"><span className="spinner" /><b>{ocupado}</b><small>Isso leva alguns segundos. Não feche a janela.</small></div>
         </div>
       )}
+      {estadoAtu && estadoAtu.fase !== "parado" && (
+        <div className="carregando" role="status">
+          <div className="carregando-card">
+            {estadoAtu.fase === "erro" ? <Icone nome="alerta" tam={36} /> : <span className="spinner" />}
+            <b>{estadoAtu.mensagem}</b>
+            {estadoAtu.fase === "baixando" && <div className="barra-prog"><i style={{ width: `${estadoAtu.progresso}%` }} /></div>}
+            {estadoAtu.fase === "reiniciando" && <small>Uma janelinha preta pode aparecer: é a instalação. A página recarrega sozinha.</small>}
+            {estadoAtu.fase === "erro" && <>{estadoAtu.erro && <small>{estadoAtu.erro}</small>}<button className="sec" onClick={() => setEstadoAtu(null)}>Fechar</button></>}
+          </div>
+        </div>
+      )}
       {arrastando && <div className="solte"><Icone nome="upload" tam={44} /><b>Solte a imagem aqui</b></div>}
-      {tutorial.aberto && <Tutorial key={tutorial.chave} aberto abaInicial={tutorial.aba} onFechar={fecharTutorial} />}
+      {tutorial && <Tutorial onFechar={fecharTutorial} />}
+      {pergunta && <Dialogo p={pergunta} onFechar={() => setPergunta(null)} />}
+      {perguntarTema && <TemaInicial onEscolher={primeiroTema} />}
     </div>
   );
 }

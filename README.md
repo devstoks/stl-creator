@@ -11,7 +11,7 @@ Como gerar esses zips (inclusive o do Windows a partir do seu Mac): **`docs/EMPA
 
 ## Como usar a partir do código (desenvolvimento, macOS)
 1. **Duplo clique em `start_mac.command`.** Na primeira vez ele instala as dependências (precisa de internet só nessa etapa; leva alguns minutos). Se o macOS reclamar de segurança: botão direito → Abrir.
-2. O navegador abre em `http://127.0.0.1:8765`. Arraste uma imagem (PNG/JPG) ou SVG para a janela.
+2. O programa abre numa janela própria (se o computador não conseguir criar a janela, abre no navegador em `http://127.0.0.1:8765`). Arraste uma imagem (PNG/JPG) ou SVG para a janela.
 3. **Passo 2 · Peças:** clique no desenho (ou num cartão da lista) para escolher a **Forma** do cortador. Dá para marcar o que deve ficar de fora (**Ignorar**).
 4. **Passo 3 · Produto:** escolha cortador, cortador + carimbo ou marcador e a largura do desenho. No conjunto, o carimbo sai como **base lisa** (só a placa reta, sem paredes nem relevo) ou, se preferir, **com relevo automático**. Clique em **Gerar modelo 3D**.
 5. **Passo 4 · Resultado:** gire o modelo, confira a validação e use os botões **Baixar** (cortador, carimbo, os dois juntos) ou salve numa pasta.
@@ -21,8 +21,14 @@ Requisitos (modo desenvolvimento): Python 3.10 ou mais novo. No Windows, o equiv
 
 Seus arquivos ficam em `~/Biscuit3D/` (`projects/`, `profiles/`, `exports/`, `logs/`). Mude com a variável `B3D_DATA_DIR`.
 
+## Janela, tema e tutorial
+
+- O programa roda em janela própria (pywebview; no Windows usa o WebView2). `B3D_SEM_JANELA=1` usa o navegador.
+- Na primeira abertura ele pergunta o tema (claro ou escuro) e mostra o tutorial animado. Depois, tudo fica em **Configurações**.
+- A escolha é guardada em `preferencias.json`, na pasta Biscuit3D.
+
 ## Privacidade
-Tudo roda no seu computador. O servidor escuta só em `127.0.0.1`, o CORS aceita só a própria aplicação, não há login, telemetria, API externa nem upload. Depois da instalação, funciona sem internet.
+Tudo roda no seu computador. O servidor escuta só em `127.0.0.1`, o CORS aceita só a própria aplicação, não há login, telemetria nem upload. A única conexão externa é a consulta de atualização (a página pública de releases do GitHub), que pode ser desligada com `B3D_SEM_ATUALIZACAO=1`. Depois da instalação, funciona sem internet.
 
 ## Como o modelo é construído
 Ver `docs/00-analise-stl-referencia.md` (medições) e `docs/PERFIS_E_PARAMETROS.md` (cada parâmetro, em português).

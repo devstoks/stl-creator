@@ -6,7 +6,7 @@ import { Icone } from "./Icones";
 
 interface Props { url: string | null; tema?: "escuro" | "claro"; }
 
-export default function Visualizador3D({ url, tema = "escuro" }: Props) {
+export default function Visualizador3D({ url, tema = "claro" }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const [wire, setWire] = useState(false);
   const [orto, setOrto] = useState(false);
@@ -24,12 +24,12 @@ export default function Visualizador3D({ url, tema = "escuro" }: Props) {
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     const escuro = tema === "escuro";
-    scene.background = new THREE.Color(escuro ? 0x0a1118 : 0xecfdf9);
-    scene.add(new THREE.HemisphereLight(0xffffff, escuro ? 0x3b4650 : 0x8a8f98, escuro ? 1.0 : 0.9));
+    scene.background = new THREE.Color(escuro ? 0x1a1417 : 0xfaf6f0);
+    scene.add(new THREE.HemisphereLight(0xffffff, escuro ? 0x4a3b42 : 0x8a8f98, escuro ? 1.0 : 0.9));
     const sol = new THREE.DirectionalLight(0xffffff, 1.1);
     sol.position.set(60, -80, 120);
     scene.add(sol);
-    const grade = new THREE.GridHelper(200, 40, escuro ? 0x2a4a55 : 0x99d8cf, escuro ? 0x16262f : 0xcdeee8);
+    const grade = new THREE.GridHelper(200, 40, escuro ? 0x5a3d47 : 0xe3b8c4, escuro ? 0x2d2227 : 0xefe3d8);
     grade.rotation.x = Math.PI / 2;
     scene.add(grade);
     const ax = new THREE.AxesHelper(20);
@@ -46,7 +46,7 @@ export default function Visualizador3D({ url, tema = "escuro" }: Props) {
     const controles = new OrbitControls(cam, renderer.domElement);
     controles.enableDamping = true;
 
-    const mat = new THREE.MeshStandardMaterial({ color: escuro ? 0x34e0c8 : 0x2dd4bf, roughness: 0.5, metalness: 0.05, wireframe: wire });
+    const mat = new THREE.MeshStandardMaterial({ color: escuro ? 0xf4b0c3 : 0xe39ab0, roughness: 0.5, metalness: 0.05, wireframe: wire });
     estado.current.mat = mat;
     let vivo = true;
     setErro("");

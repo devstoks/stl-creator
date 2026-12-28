@@ -14,20 +14,17 @@ interface Props {
   onIr: (n: number) => void;
 }
 
-/** Lista vertical de etapas (barra lateral): feita ✓, atual em destaque, bloqueada com cadeado. */
+/** Abas das etapas no topo: feita ✓, atual em destaque, bloqueada apagada. */
 export default function Passos({ atual, liberado, onIr }: Props) {
   return (
     <nav className="passos" aria-label="Etapas">
       {PASSOS.map((p) => {
         const feito = p.n < atual && p.n <= liberado;
         const ativo = p.n === atual;
-        const bloqueado = p.n > liberado;
         return (
-          <button key={p.n} className={`passo ${ativo ? "ativo" : ""} ${feito ? "feito" : ""}`} disabled={bloqueado}
-                  onClick={() => onIr(p.n)} aria-current={ativo ? "step" : undefined} title={`${p.titulo} — ${p.sub}`}>
-            <span className="bolinha">{feito ? <Icone nome="check" tam={17} /> : p.n}</span>
-            <span className="passo-txt"><b>{p.titulo}</b><small>{p.sub}</small></span>
-            {bloqueado && <Icone nome="cadeado" tam={15} />}
+          <button key={p.n} className={`passo ${ativo ? "ativo" : ""} ${feito ? "feito" : ""}`} disabled={p.n > liberado}
+                  onClick={() => onIr(p.n)} aria-current={ativo ? "step" : undefined} title={p.sub}>
+            {feito ? <Icone nome="check" tam={16} /> : <span>{p.n}</span>}<b>{p.titulo}</b>
           </button>
         );
       })}

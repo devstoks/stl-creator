@@ -66,6 +66,16 @@ def validar_stl(
     if componentes_esperados is not None and comp != componentes_esperados:
         avisos.append(f"Esperava {componentes_esperados} peça(s) separada(s), mas há {comp}.")
 
+    if t.is_watertight:
+        soltas, z_sem_apoio = _sem_apoio(t)
+        r["pecas_soltas"] = soltas
+        if soltas:
+            erros.append(f"{soltas} pedaço(s) do modelo começa(m) no ar, sem tocar a mesa da impressora.")
+        if z_sem_apoio is not None:
+            r["sem_apoio_z_mm"] = z_sem_apoio
+            erros.append(f"Há partes sem apoio por baixo (a partir de {z_sem_apoio:.1f} mm de altura): "
+                         "ficariam penduradas no ar e a impressão falharia.")
+
     if extensao_esperada_xy:
         ex, ey = t.extents[0], t.extents[1]
         dx, dy = abs(ex - extensao_esperada_xy[0]), abs(ey - extensao_esperada_xy[1])
@@ -76,6 +86,38 @@ def validar_stl(
                 f"({extensao_esperada_xy[0]:.2f} × {extensao_esperada_xy[1]:.2f} mm)."
             )
     return _fecha(r, avisos, erros)
+
+
+PASSO_APOIO_MM = 0.5       # distância entre as fatias comparadas
+BALANCO_MAX_MM = 0.3       # quanto uma fatia pode avançar sobre a de baixo (inclinação de 5° avança 0,04 mm)
+AREA_SEM_APOIO_MM2 = 0.5   # abaixo disso é ruído numérico
+LINHA_IMPRIMIVEL_MM = 0.4  # o fatiador ignora o que é mais fino que isso (bico de 0,4 mm)
+
+
+def _sem_apoio(t: trimesh.Trimesh):
+    """(nº de pedaços que não tocam z mínimo, altura da 1ª parte sem apoio ou None).
+    Compara fatias horizontais: o que a impressora vai de fato imprimir numa fatia (partes com pelo menos
+    LINHA_IMPRIMIVEL_MM de largura) precisa ter material imprimível logo abaixo. Isso pega também paredes que
+    afinam para baixo até sumir (como numa fenda estreita), onde a primeira linha impressa nasceria no ar."""
+    from manifold3d import JoinType, Manifold, Mesh
+
+    z_mesa = float(t.bounds[0][2])
+    soltas = sum(1 for c in t.split(only_watertight=False) if c.bounds[0][2] > z_mesa + 0.05)
+    m = Manifold(Mesh(vert_properties=np.asarray(t.vertices, dtype=np.float32),
+                      tri_verts=np.asarray(t.faces, dtype=np.uint32)))
+    if m.is_empty():
+        return soltas, None
+    zs = np.arange(z_mesa + PASSO_APOIO_MM / 2, float(t.bounds[1][2]) - 0.05, PASSO_APOIO_MM)
+    abaixo = None
+    meia = LINHA_IMPRIMIVEL_MM / 2
+    for z in zs:
+        fatia = m.slice(float(z)).offset(-meia, JoinType.Round, 2.0, 16).offset(meia, JoinType.Round, 2.0, 16)
+        if abaixo is not None:
+            falta = fatia - abaixo.offset(BALANCO_MAX_MM, JoinType.Round, 2.0, 16)
+            if falta.area() > AREA_SEM_APOIO_MM2:
+                return soltas, round(float(z), 2)
+        abaixo = fatia
+    return soltas, None
 
 
 def _fecha(r: Dict, avisos: List[str], erros: List[str]) -> Dict:

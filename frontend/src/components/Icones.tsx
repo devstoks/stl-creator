@@ -41,18 +41,19 @@ export function Icone({ nome, tam = 20 }: { nome: NomeIcone; tam?: number }) {
   );
 }
 
-/** Logotipo: um cortador de biscuit estilizado em verde-ciano. */
+const PETALAS = "20,12.9 27,18 24.4,26.3 15.6,26.3 13,18";
+
+/** Logotipo: uma flor-cortador. */
 export function Logo({ tam = 34 }: { tam?: number }) {
   return (
     <svg width={tam} height={tam} viewBox="0 0 40 40" aria-hidden="true">
-      <defs>
-        <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#34d399" /><stop offset="1" stopColor="#22d3ee" />
-        </linearGradient>
-      </defs>
-      <rect width="40" height="40" rx="11" fill="url(#lg)" />
-      <path d="M20 31s-9-5.6-11.4-11.2A6.2 6.2 0 0 1 20 15.6a6.2 6.2 0 0 1 11.4 4.2C29 25.4 20 31 20 31z"
-            fill="none" stroke="#fff" strokeWidth="3" strokeLinejoin="round" />
+      <rect width="40" height="40" rx="11" fill="#F8DDE4" />
+      {([[7, "#1C1719"], [4.5, "#FFFFFF"]] as const).map(([r, cor]) => (
+        <g key={cor} fill={cor}>
+          <polygon points={PETALAS} />
+          {PETALAS.split(" ").map((p) => { const [x, y] = p.split(","); return <circle key={p} cx={x} cy={y} r={r} />; })}
+        </g>
+      ))}
     </svg>
   );
 }
@@ -61,31 +62,19 @@ export function Logo({ tam = 34 }: { tam?: number }) {
 export function IlustracaoProduto({ tipo }: { tipo: "cortador" | "conjunto" | "marcador" }) {
   const coracao = "M12 21s-7-4.5-9-9a5 5 0 0 1 9-3 5 5 0 0 1 9 3c-2 4.5-9 9-9 9z";
   return (
-    <svg viewBox="0 0 64 56" width="76" height="66" aria-hidden="true">
-      {tipo === "cortador" && (
-        <g transform="translate(8 4) scale(2)">
-          <path d={coracao} fill="none" stroke="#14b8a6" strokeWidth="2.2" strokeLinejoin="round" />
-          <path d={coracao} fill="none" stroke="#a7f3d0" strokeWidth="5" strokeLinejoin="round" opacity=".55" />
-        </g>
-      )}
+    <svg viewBox="0 0 64 56" width="72" height="62" aria-hidden="true" fill="none" stroke="currentColor" strokeLinejoin="round">
+      {tipo === "cortador" && <path d={coracao} transform="translate(8 4) scale(2)" strokeWidth="1.8" />}
       {tipo === "conjunto" && (
-        <g>
-          <g transform="translate(2 8) scale(1.7)">
-            <path d={coracao} fill="none" stroke="#14b8a6" strokeWidth="2.4" strokeLinejoin="round" />
-            <path d={coracao} fill="none" stroke="#a7f3d0" strokeWidth="5.5" strokeLinejoin="round" opacity=".55" />
-          </g>
-          <g transform="translate(30 14) scale(1.4)">
-            <path d={coracao} fill="#22d3ee" stroke="#0891b2" strokeWidth="1.6" strokeLinejoin="round" />
-          </g>
-        </g>
+        <>
+          <path d={coracao} transform="translate(0 8) scale(1.6)" strokeWidth="2.2" />
+          <path d={coracao} transform="translate(32 14) scale(1.3)" fill="#fff" strokeWidth="1.8" />
+        </>
       )}
       {tipo === "marcador" && (
-        <g>
-          <circle cx="32" cy="28" r="24" fill="#cffafe" stroke="#06b6d4" strokeWidth="2.5" />
-          <g transform="translate(19 15) scale(1.1)">
-            <path d={coracao} fill="#22d3ee" stroke="#0891b2" strokeWidth="1.6" strokeLinejoin="round" />
-          </g>
-        </g>
+        <>
+          <circle cx="32" cy="28" r="23" fill="#fff" strokeWidth="2.5" />
+          <path d={coracao} transform="translate(19 15) scale(1.1)" fill="#D98CA3" strokeWidth="1.4" />
+        </>
       )}
     </svg>
   );

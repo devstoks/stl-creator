@@ -37,10 +37,19 @@ jobs:
       - name: Testes automatizados
         working-directory: backend
         run: python -m pytest -q tests
+      - name: Versão do programa (vai dentro do executável)
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="$GITHUB_REF_NAME"; else V="dev-${GITHUB_SHA::7}"; fi
+          echo "VERSAO = \"$V\"" > backend/app/_versao.py
+          cat backend/app/_versao.py
       - name: Gerar executável
         run: python scripts/build_exe.py
       - name: Teste de fumaça do executável
         run: python scripts/smoke_test.py "dist_exe\Biscuit3DStudio\Biscuit3DStudio.exe"
+      - name: Teste da janela própria do programa
+        timeout-minutes: 3
+        run: python scripts/smoke_test.py "dist_exe\Biscuit3DStudio\Biscuit3DStudio.exe" --janela
       - uses: actions/upload-artifact@v4
         with:
           name: Biscuit3DStudio-windows
@@ -77,6 +86,12 @@ jobs:
           npm run build
       - working-directory: backend
         run: python -m pytest -q tests
+      - name: Versão do programa
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then V="$GITHUB_REF_NAME"; else V="dev-${GITHUB_SHA::7}"; fi
+          echo "VERSAO = \"$V\"" > backend/app/_versao.py
+          cat backend/app/_versao.py
       - run: python scripts/build_exe.py
       - run: python scripts/smoke_test.py "dist_exe/Biscuit3DStudio/Biscuit3DStudio"
       - uses: actions/upload-artifact@v4

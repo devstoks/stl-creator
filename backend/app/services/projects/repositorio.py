@@ -76,11 +76,88 @@ def arquivo_step(pid: str, nome_stl: str) -> Path:
         raise ValueError("Só dá para converter arquivos .stl.")
     stl = arquivo(pid, nome_stl)
     destino = stl.with_suffix(".step")
+    leve = stl.with_name(f"_leve_{stl.name}")  # cortador com inclinação em menos camadas (STEP leve)
+    fonte = leve if leve.exists() and leve.stat().st_mtime >= stl.stat().st_mtime else stl
     if not destino.exists() or destino.stat().st_mtime < stl.stat().st_mtime:
         tmp = destino.with_suffix(".step.tmp")
-        malha_para_step(trimesh.load(str(stl), file_type="stl", force="mesh"), tmp, stl.stem)
+        malha_para_step(trimesh.load(str(fonte), file_type="stl", force="mesh"), tmp, stl.stem)
         tmp.replace(destino)
     return destino
+
+
+def imagem_canvas(pid: str, recorte_px: List[float]) -> str:
+    """Recorta a imagem original exatamente na caixa da peça escolhida (imagem_canvas.png). No Fusion, ao
+    calibrar o Canvas pela largura da imagem, ela cai em cima do modelo na medida certa. Devolve o nome ou ''."""
+    from PIL import Image, ImageOps
+
+    p = pasta(pid)
+    destino = p / "imagem_canvas.png"
+    if destino.exists():
+        destino.unlink()
+    orig = p / ler(pid, "meta.json")["arquivo_original"]
+    if orig.suffix.lower() not in (".png", ".jpg", ".jpeg"):
+        return ""
+    with Image.open(orig) as im:
+        im = ImageOps.exif_transpose(im) if orig.suffix.lower() != ".png" else im
+        x0, y0, x1, y1 = recorte_px
+        caixa = (max(0, int(x0)), max(0, int(y0)), min(im.width, int(round(x1)) + 1), min(im.height, int(round(y1)) + 1))
+        im.crop(caixa).save(destino)
+    return destino.name
+
+
+def pacote_zip(pid: str) -> Path:
+    """Um arquivo só com tudo: STL (imprimir), STEP (Fusion), desenho em SVG, imagem para Canvas e instruções."""
+    import zipfile
+
+    p = pasta(pid)
+    for nome in ("modelo.stl", "cortador.stl", "carimbo.stl"):
+        if (p / nome).exists():
+            arquivo_step(pid, nome)
+    nomes_zip = {"modelo.stl": "para_imprimir/todas_as_pecas.stl", "cortador.stl": "para_imprimir/cortador.stl",
+                 "carimbo.stl": "para_imprimir/carimbo.stl", "modelo.step": "para_o_fusion/todas_as_pecas.step",
+                 "cortador.step": "para_o_fusion/cortador.step", "carimbo.step": "para_o_fusion/carimbo.step",
+                 "desenho_fusion.svg": "para_o_fusion/desenho_na_medida.svg",
+                 "imagem_canvas.png": "para_o_fusion/imagem_para_canvas.png"}
+    if (p / "cortador.stl").exists() and (p / "carimbo.stl").exists():
+        nomes_zip["modelo.stl"] = "para_imprimir/cortador_e_carimbo_juntos.stl"
+        nomes_zip["modelo.step"] = "para_o_fusion/cortador_e_carimbo_juntos.step"
+    projeto = ler(pid, "projeto.json") or {}
+    largura = (projeto.get("resultado") or {}).get("desenho_mm", [None])[0]
+    destino = p / "pacote.zip"
+    with zipfile.ZipFile(destino, "w", zipfile.ZIP_DEFLATED) as z:
+        for nome, dentro in nomes_zip.items():
+            if (p / nome).exists():
+                z.write(p / nome, dentro)
+        z.writestr("LEIA-ME.txt", _leia_me_pacote(largura))
+    return destino
+
+
+def _leia_me_pacote(largura) -> str:
+    medida = f"{largura:.1f} mm".replace(".", ",") if largura else "a largura do desenho"
+    return f"""BISCUIT 3D STUDIO - SEUS ARQUIVOS
+
+PASTA "para_imprimir" (.stl)
+  Abra no fatiador (Bambu Studio, Cura...) e imprima.
+
+PASTA "para_o_fusion" (.step, .svg, .png)
+  carimbo.step / cortador.step: abra no Fusion 360 (Arquivo > Abrir > Abrir do meu computador).
+  Eles abrem como corpo sólido, prontos para editar.
+
+  Para desenhar as marcações por cima do carimbo, use UM destes:
+
+  1) desenho_na_medida.svg  (mais fácil, já vem no tamanho certo)
+     - Clique em "Criar esboço" e escolha a face de cima do carimbo.
+     - Inserir > Inserir SVG > escolha o arquivo.
+     - As linhas entram no tamanho exato. Se não caírem em cima do carimbo, arraste
+       até a linha preta (contorno) ficar sobre a borda do carimbo.
+     - Linhas vermelhas = detalhes do desenho (olhos, boca...). Use para extrudar.
+
+  2) imagem_para_canvas.png  (a foto original, recortada na peça)
+     - Inserir > Canvas > escolha a face de cima do carimbo e o arquivo.
+     - No navegador, em Canvases: botão direito na imagem > Calibrar.
+       Clique na borda esquerda e na borda direita da imagem e digite: {medida}
+     - A imagem fica exatamente do tamanho do carimbo.
+"""
 
 
 def listar() -> List[Dict]:
@@ -109,7 +186,7 @@ def exportar(pid: str, destino: Path, nome_base: str) -> List[str]:
     if (p / "carimbo.stl").exists():
         arquivo_step(pid, "carimbo.stl")
     for nome in ("modelo.stl", "cortador.stl", "carimbo.stl", "modelo.step", "cortador.step", "carimbo.step",
-                 "vetor.svg", "perfil.json", "projeto.json", "preview.png"):
+                 "vetor.svg", "desenho_fusion.svg", "imagem_canvas.png", "perfil.json", "projeto.json", "preview.png"):
         stl_irmao = p / nome.replace(".step", ".stl")
         if nome.endswith(".step") and (not stl_irmao.exists() or (p / nome).exists()
                                        and (p / nome).stat().st_mtime < stl_irmao.stat().st_mtime):

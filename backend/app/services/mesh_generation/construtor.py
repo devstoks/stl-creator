@@ -7,6 +7,10 @@ Modelo do cortador (derivado das medições dos STL de referência):
   aba (0..altura_aba)        : anel da parede interna até externa(altura_aba) + largura_aba
 A inclinação é construída em camadas finas; o degrau horizontal de cada camada fica abaixo de
 `tolerancia_inclinacao_mm` (padrão 0,02 mm), invisível numa impressão 3D.
+
+Fendas e furos estreitos: como o espaço interno alarga para baixo, numa fenda estreita do desenho ele "come"
+a parede dos dois lados e a parte de cima da parede fica pendurada no ar (impressão falha). Por isso o
+cortador usa o desenho com essas fendas fechadas (`contorno_cortador`); cantos e o resto do formato não mudam.
 """
 import math
 from typing import List
@@ -44,12 +48,32 @@ def _extrudar(cs: CrossSection, z0: float, z1: float) -> Manifold:
     return Manifold.extrude(cs, z1 - z0).translate([0.0, 0.0, z0])
 
 
-def construir_cortador(desenho: BaseGeometry, p: PerfilFabricacao) -> Manifold:
-    """Um cortador por contorno (aceita MultiPolygon)."""
+ESPESSURA_MIN_APOIO_MM = 0.4  # parede mais fina que pode sobrar no fundo de uma fenda
+
+
+def raio_fechamento_fendas(p: PerfilFabricacao) -> float:
+    """Metade da largura de fenda/furo que o cortador não consegue fazer com apoio até a base."""
+    tan_a = math.tan(math.radians(p.inclinacao_parede_graus))
+    return p.folga_topo_mm + p.altura_total_mm * tan_a + ESPESSURA_MIN_APOIO_MM / 2
+
+
+def contorno_cortador(desenho: BaseGeometry, p: PerfilFabricacao) -> BaseGeometry:
+    """Fecha fendas e furos mais estreitos que 2 x raio_fechamento_fendas (fechamento morfológico).
+    Junções em quina (mitre) devolvem os cantos exatamente como eram; só o que é estreito demais fica fechado."""
+    r = raio_fechamento_fendas(p)
+    fechado = desenho.buffer(r, join_style="mitre", mitre_limit=50).buffer(-r, join_style="mitre", mitre_limit=50)
+    fechado = fechado.union(desenho)  # nunca perde nada do desenho original
+    return fechado if fechado.is_valid else fechado.buffer(0)
+
+
+def construir_cortador(desenho: BaseGeometry, p: PerfilFabricacao, tolerancia_mm: float = None) -> Manifold:
+    """Um cortador por contorno (aceita MultiPolygon). `tolerancia_mm` troca a qualidade da inclinação
+    (usado na versão leve para o STEP do Fusion)."""
     H, hb = p.altura_total_mm, min(p.altura_aba_base_mm, p.altura_total_mm - 0.5)
     t = p.espessura_parede_mm
     tan_a = math.tan(math.radians(p.inclinacao_parede_graus))
-    base = _cs(desenho)
+    tol = tolerancia_mm or p.tolerancia_inclinacao_mm
+    base = _cs(contorno_cortador(desenho, p))
 
     def interno(z: float) -> CrossSection:
         return _offset(base, p.folga_topo_mm + (H - z) * tan_a)
@@ -58,7 +82,7 @@ def construir_cortador(desenho: BaseGeometry, p: PerfilFabricacao) -> Manifold:
     def n_camadas(altura: float) -> int:
         if tan_a < 1e-6:
             return 1
-        dz = p.tolerancia_inclinacao_mm / tan_a
+        dz = tol / tan_a
         return max(1, int(math.ceil(altura / dz)))
 
     fatias: List[Manifold] = []

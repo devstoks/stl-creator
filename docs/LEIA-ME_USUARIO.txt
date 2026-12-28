@@ -2,10 +2,11 @@ BISCUIT 3D STUDIO - como usar
 =============================
 1. Extraia o arquivo .zip inteiro numa pasta (nao execute de dentro do zip).
 2. De duplo clique em  Biscuit3DStudio  (Windows: Biscuit3DStudio.exe).
-   - Uma janela preta (console) vai abrir: ela e o programa. NAO a feche enquanto estiver usando.
-   - Em alguns segundos o navegador abre sozinho. Se nao abrir, digite no navegador: http://127.0.0.1:8765
-3. Arraste uma imagem (PNG/JPG) ou SVG para a janela do navegador e siga os passos numerados.
-4. Para encerrar: feche a janela preta.
+   O programa abre na propria janela, como qualquer aplicativo. Dica: clique com o botao direito
+   no arquivo e escolha "Enviar para > Area de trabalho (criar atalho)".
+3. Na primeira vez, escolha o tema (claro ou escuro) e veja o tutorial.
+4. Arraste uma imagem (PNG/JPG) ou SVG para a janela e siga os passos numerados.
+5. Para encerrar: feche a janela.
 
 Windows pode mostrar "O Windows protegeu o computador" (SmartScreen) porque o programa nao e assinado:
 clique em "Mais informacoes" e depois em "Executar assim mesmo".

@@ -1,14 +1,6 @@
 #!/bin/bash
-# Biscuit 3D Studio — inicia o servidor local e abre o navegador. Duplo clique para usar.
+# Biscuit 3D Studio — abre o programa na própria janela. Duplo clique para usar.
 cd "$(dirname "$0")" || exit 1
-PORTA="${B3D_PORT:-8765}"
-URL="http://127.0.0.1:${PORTA}"
-
-# Já está rodando? Só abre o navegador.
-if lsof -nP -iTCP:"${PORTA}" -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "Biscuit 3D Studio já está aberto. Abrindo o navegador..."
-  open "${URL}"; exit 0
-fi
 
 PY=$(command -v python3.12 || command -v python3.11 || command -v python3.10 || command -v python3)
 if [ -z "$PY" ]; then
@@ -32,6 +24,6 @@ if [ ! -f "frontend/dist/index.html" ]; then
   fi
 fi
 
-echo "Iniciando em ${URL}  (para encerrar: feche esta janela ou use stop_mac.command)"
-( sleep 2; open "${URL}" ) &
+./.venv/bin/python -c "import webview" 2>/dev/null || ./.venv/bin/pip install -r backend/requirements.txt
+echo "Abrindo o Biscuit 3D Studio... (para encerrar, feche a janela do programa)"
 cd backend && exec ../.venv/bin/python run_app.py

@@ -30,6 +30,7 @@ export default function Validacao({ r }: { r: Resultado }) {
       {r.relevo_auto && <p className="medida">Relevo do carimbo criado automaticamente: <b>{r.relevo_auto.area_mm2} mm²</b> de detalhes em alto-relevo.</p>}
       {erros.length > 0 && <ul className="lista-msg erro">{erros.map((e, i) => <li key={i}>{e}</li>)}</ul>}
       {avisos.length > 0 && <ul className="lista-msg aviso">{avisos.map((e, i) => <li key={i}>{e}</li>)}</ul>}
+      {r.notas && r.notas.length > 0 && <ul className="lista-msg nota">{r.notas.map((e, i) => <li key={i}>{e}</li>)}</ul>}
 
       <details className="detalhes-tec">
         <summary>Ver detalhes técnicos</summary>

@@ -1,4 +1,4 @@
-# Status da implementação (v0.1)
+# Status da implementação (v0.7)
 
 ## Pronto e testado
 - Servidor local (127.0.0.1), iniciador Mac, API documentada em `/docs`.
@@ -14,7 +14,13 @@
 - **Carimbo liso (padrão do conjunto):** a pedido da cliente, "Cortador + carimbo" gera o carimbo como só a base reta e lisa (placa de 1,5 mm no formato do desenho, sem paredes e sem relevo). O relevo automático continua disponível como opção ("Com relevo automático"). O backend tem a opção `carimbo_liso`, que ignora todo relevo (manual e automático).
 - **Interface refeita (v0.5):** tema escuro (padrão) e claro, barra lateral com etapas e projetos, palco grande, painel de controles à direita com botões grandes e textos de 15–16 px. Na etapa 2 as peças aparecem como cartões clicáveis. Em cartelas, o retângulo do fundo não vem mais escolhido sozinho.
 - **Exportar STEP para o Fusion 360:** no passo 4, "Vai editar no Fusion 360?" baixa o carimbo (e, se quiser, o cortador) em `.step`. O Fusion abre como corpo sólido de faces planas (validado com OpenCASCADE: sólido válido, mesmo volume do STL). O STEP é gerado na hora do clique e refeito se o modelo mudar. O do cortador é pesado (~30 mil faces, dezenas de MB) porque a parede inclinada é feita em degraus.
-- 26 testes automatizados, inclusive comparação com o Cortador.stl real (dimensões ±0,3 mm, volume ±3%).
+- **Cortador sem partes no ar (v0.6.1):** fendas e furos estreitos demais (menos de ~2,3 mm) são fechados só no cortador; antes, a inclinação "comia" a parede dentro da fenda e ela ficava pendurada. A validação agora fatia o modelo e BLOQUEIA qualquer parte sem apoio por baixo ou peça que não toca a mesa.
+- **Downloads (v0.6.1):** "Baixar tudo num arquivo só" (.zip com pastas para_imprimir/ e para_o_fusion/ + LEIA-ME), ou cada peça separada em STL e STEP, ou as duas juntas. O STEP do cortador usa uma versão leve da inclinação (~8 MB em vez de 40 MB).
+- **Escala no Fusion (v0.6.1):** `desenho_na_medida.svg` (contorno + linhas internas em mm, nas mesmas coordenadas do STEP; Inserir SVG entra no tamanho certo) e `imagem_para_canvas.png` (foto recortada exatamente na peça; calibrar pela largura).
+- **Atualização automática (v0.6.1):** o executável consulta a última release pública no GitHub ao abrir; se houver versão nova, mostra "Atualizar agora", baixa, troca os arquivos e reabre sozinho. Projetos e perfis (pasta Biscuit3D) não são tocados. Sem internet, nada acontece. Desligar: variável `B3D_SEM_ATUALIZACAO=1`. Testado aqui só a lógica; a troca de arquivos no Windows é validada na primeira atualização real.
+- 32 testes automatizados, inclusive comparação com o Cortador.stl real (dimensões ±0,3 mm, volume ±3%).
+
+- **Visual novo e app de janela (v0.7.0):** branco, rosa, bege e preto, com tema escuro opcional (perguntado na primeira abertura, depois em Configurações); telas Meus projetos, Medidas, Palavras e Configurações; tutorial animado de 10 passos; layout que se ajusta de 900×620 até tela cheia; janela própria em vez do navegador. Testado em Linux (Chromium e janela Qt). A janela no Windows (WebView2) é testada pelo GitHub Actions; no Mac, ao rodar `start_mac.command`.
 
 ## Parcial
 - Reprodução do padrão: bate com o carrinho de referência (35,8 × 33,2 mm vs 35,85 × 33,25; volume +1,2%). A aba tem leve chanfro nos modelos reais que ainda não foi modelado (±0,1 mm).

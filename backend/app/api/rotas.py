@@ -37,9 +37,52 @@ def _erro(e: Exception):
 @router.get("/health")
 def health():
     import cv2, manifold3d, shapely, trimesh  # noqa
-    return {"ok": True, "pasta_dados": str(config.PASTA_DADOS), "versao_formato_projeto": config.VERSAO_PROJETO,
+    from ..versao import VERSAO
+    return {"ok": True, "versao": VERSAO, "pasta_dados": str(config.PASTA_DADOS),
+            "versao_formato_projeto": config.VERSAO_PROJETO,
             "dependencias": {"opencv": cv2.__version__, "shapely": shapely.__version__, "trimesh": trimesh.__version__,
                              "manifold3d": "ok"}}
+
+
+# ---------------- Preferências e janela ----------------
+@router.get("/preferences")
+def ler_preferencias():
+    from ..services import preferencias
+    return preferencias.ler()
+
+
+@router.put("/preferences")
+def guardar_preferencias(dados: dict):
+    from ..services import preferencias
+    return preferencias.guardar(dados)
+
+
+@router.post("/janela/focar")
+def focar_janela():
+    from ..services import janela
+    return {"ok": janela.focar()}
+
+
+# ---------------- Atualização automática ----------------
+@router.get("/update/check")
+def verificar_atualizacao():
+    from ..services import atualizacao
+    return atualizacao.verificar()
+
+
+@router.post("/update/apply")
+def aplicar_atualizacao():
+    from ..services import atualizacao
+    try:
+        return atualizacao.iniciar()
+    except Exception as e:
+        _erro(e)
+
+
+@router.get("/update/status")
+def estado_atualizacao():
+    from ..services import atualizacao
+    return atualizacao.estado()
 
 
 # ---------------- Perfis ----------------
@@ -179,6 +222,13 @@ def gerar_modelo(pid: str, req: GerarRequisicao):
                                    "Aumente a 'quantidade de detalhes' ou marque relevos à mão.")
                 if r["status"] == "APROVADO":
                     r["status"] = "ATENCAO"
+        if r.get("recorte_px"):
+            try:
+                r["imagem_canvas"] = projetos.imagem_canvas(pid, r["recorte_px"]) or None
+            except Exception:  # imagem auxiliar: nunca impede o modelo de sair
+                log.exception("Falha ao recortar a imagem para o Canvas")
+        if (pasta / "desenho_fusion.svg").exists():
+            r["desenho_fusion"] = "desenho_fusion.svg"
         r["tempo_s"] = round(time.time() - t0, 2)
         (pasta / "perfil.json").write_text(json.dumps(req.perfil.model_dump(), indent=2, ensure_ascii=False), "utf-8")
         projetos.guardar(pid, "projeto.json", {"versao_formato": config.VERSAO_PROJETO, "requisicao": req.model_dump(),
@@ -202,6 +252,17 @@ def baixar_step(pid: str, nome: str):
     try:
         f = projetos.arquivo_step(pid, nome)
         return FileResponse(f, filename=f.name, media_type="application/step")
+    except Exception as e:
+        _erro(e)
+
+
+@router.get("/projects/{pid}/pacote")
+def baixar_pacote(pid: str):
+    """Tudo num arquivo só (.zip): STL para imprimir + STEP, SVG e imagem para o Fusion 360."""
+    try:
+        f = projetos.pacote_zip(pid)
+        nome = projetos.ler(pid, "meta.json").get("nome", "biscuit")
+        return FileResponse(f, filename=f"{nome}-arquivos.zip", media_type="application/zip")
     except Exception as e:
         _erro(e)
 

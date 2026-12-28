@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Papel, PoligonoRelevo, Vetor } from "../types";
 import { Icone } from "./Icones";
 
-export const COR_PAPEL: Record<Papel, string> = { externo: "#0d9488", detalhe: "#f59e0b", ignorar: "#94a3b8" };
+export const COR_PAPEL: Record<Papel, string> = { externo: "#b0436b", detalhe: "#d97706", ignorar: "#94a3b8" };
 export const NOME_PAPEL: Record<Papel, string> = { externo: "Forma do cortador", detalhe: "Relevo à mão", ignorar: "Ignorar" };
 
 interface Props {
